@@ -344,6 +344,9 @@ local function TryKiller(final, why)
     if not pending then return end
     local tr = { why = why or "?" }
     local killer, cause, tier, oneShot, ni, kc, level = Death.ReadKiller(tr, pending.t)
+    -- Divine Intervention seen at the cast: nothing to wait for, the line goes at once
+    local mine = ns.Book().players[pending.owner]
+    if mine and mine.deaths[pending.t] and mine.deaths[pending.t].di and not cause then cause = Death.DI_NAME end
     local e = pending.log
     if e then
         tr.after = ns.Now() - pending.t -- seconds after the death
@@ -358,6 +361,9 @@ local function TryKiller(final, why)
         local r = p and p.deaths[pending.t]
         if r then
             r.k, r.s = killer, cause
+            -- Divine Intervention (0.9.16): the recap may name it as the cause; then no killer
+            if Death.IsIntervention(cause) then r.di = true end
+            if r.di then r.k, r.s, killer = nil, Death.DI_NAME, nil end
             -- only who died knows it; the line and popup of others go without it
             r.kt = tier
             r.os = oneShot
@@ -405,6 +411,32 @@ function Death.Role()
     return bi and map[bi] or nil
 end
 
+-- Divine Intervention (0.9.16): the paladin dies to save a party member. Spell 19752 (the game's own
+-- spell data, as GearCheck saved it). Seen as my own cast just before PLAYER_DEAD; who was saved
+-- comes from UNIT_SPELLCAST_SENT. 1 s: the death is the cast itself, and the clock counts whole
+-- seconds (as Duels.SAME). Not measured in Forever: whether these events give the spell number
+-- outside combat secrets; the recap's cause name is the second way in.
+Death.DI_SPELL, Death.DI_WAIT = 19752, 1
+Death.DI_NAME = "Divine Intervention"
+local di = {}
+function Death.IsIntervention(cause)
+    if type(cause) ~= "string" then return false end
+    if cause == Death.DI_NAME then return true end
+    local api = C_Spell
+    local here = api and api.GetSpellName and ns.Call(api.GetSpellName, Death.DI_SPELL)
+        or (type(GetSpellInfo) == "function" and ns.Call(GetSpellInfo, Death.DI_SPELL))
+    return type(here) == "string" and cause == here
+end
+ns.On("UNIT_SPELLCAST_SENT", function(unit, target, _, spellID)
+    if ns.Safe(unit) ~= "player" or ns.Safe(spellID) ~= Death.DI_SPELL then return end
+    target = ns.Safe(target)
+    di.target = type(target) == "string" and target ~= "" and ns.ShortName(target) or nil
+end)
+ns.On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
+    if ns.Safe(unit) ~= "player" or ns.Safe(spellID) ~= Death.DI_SPELL then return end
+    di.at = ns.Now()
+end)
+
 function Death.Record()
     local me = ns.MyName()
     if not me or not ns.db then return end
@@ -423,11 +455,18 @@ function Death.Record()
     local book = ns.Book()
     -- the very first death of this character (0.9.11): its own line, and the deathless run is over
     if ns.Lines.IsFirst(rec, me, book) then rec.fd = true end
+    -- Divine Intervention cast just now (0.9.16, the user: the ultimate sacrifice, its own line)
+    if di.at and rec.t - di.at <= Death.DI_WAIT then
+        rec.di, rec.s, rec.dt = true, Death.DI_NAME, di.target
+    end
+    di.at, di.target = nil, nil
     -- a second death within the same second is the same death
     if not ns.Data.Add(book, me, rec, true) then return end
     -- only for my own line, not sent (0.9.0): when my fight began (together), a level-up this session
     local stored = book.players[me].deaths[rec.t]
     stored.fs = Death.FightStart(rec.t)
+    -- Data.Add keeps the known fields only: the sacrifice is set on the kept record itself
+    stored.di, stored.dt = rec.di, rec.dt
     stored.lu, Death.dinged = Death.dinged, nil
     pending = { owner = me, t = rec.t }
     -- the measurement log entry of this death; the oldest goes past LOG_KEEP

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.16
+- Feedback tab: write a bug, an idea, a new death line or anything else to the maker of Omen Deaths (at most 500 letters, 5 a day). Only the maker can read it; it is delivered when you are both online, and you see when it has arrived. A bug report takes your version and the last error along
+- The Custom Messages tab (beta, never finished) is gone: new lines can be sent as feedback
+- Divine Intervention: a paladin who dies to save someone gets a line of its own in guild chat (with the name of who was saved, when the game tells it) and a gold popup
+
 ## 0.9.15
 - Hall of Fame: a new character that joins the guild after logging in now gets its place at once, not only at its next level-up
 - Hall of Fame: no more cheating in with a made-up level. A level above the one the guild roster shows is ignored, and so is a time in the future

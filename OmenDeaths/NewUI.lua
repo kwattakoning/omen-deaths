@@ -51,7 +51,8 @@ NewUI.TABS = {
     { id = "raids", label = "Raids", icon = "Interface\\Icons\\INV_Misc_Map_01", beta = true },
     { id = "raidadmin", label = "Raid Admin", icon = "Interface\\Icons\\INV_Misc_Key_03", owner = true, beta = true },
     { id = "health", label = "Health", icon = QUESTION, hidden = true },
-    { id = "custom", label = "Custom Messages", icon = "Interface\\Icons\\INV_Letter_15", beta = true },
+    -- Feedback (0.9.16, the user: instead of Custom Messages): write to the maker; the inbox only for them
+    { id = "feedback", label = "Feedback", icon = "Interface\\Icons\\INV_Letter_15" },
     { id = "settings", label = "Settings", icon = "Interface\\Icons\\INV_Misc_Gear_01" },
 }
 
@@ -393,6 +394,280 @@ local function BuildAwards()
     return page
 end
 
+-- Feedback (0.9.16, the user's plan, 29-11-2026): everyone writes; the inbox characters also read.
+-- Write: kind, text (at most Feedback.MAX letters), Send, and the own messages with their state.
+-- Inbox: a list (new on top, by arrival), the chosen message in full, Mark done and Delete.
+NewUI.FB_MINE, NewUI.FB_ROWS = 5, 6 -- what fits in the 510 of the page (rows of 34)
+NewUI.fb = { kind = "bug", mode = "write", offset = 0 }
+-- the same as the Show further down, which these functions come before
+local function Show(w, on) if on then w:Show() else w:Hide() end end
+local FB_STATE = { waiting = "Waiting", delivered = "Delivered", saved = "Delivered" }
+
+local function When(t) return date("%d-%m %H:%M", t) end
+local function Preview(text, n)
+    local s = tostring(text or ""):gsub("\n+", " ")
+    if ns.Feedback.Letters(s) > n then
+        local count, cut = 0, #s
+        for pos in s:gmatch("()[^\128-\191]") do
+            count = count + 1
+            if count > n then cut = pos - 1 break end
+        end
+        s = s:sub(1, cut) .. "..."
+    end
+    return s
+end
+
+local function FbRow(parent, y)
+    local r = CreateFrame("Button", nil, parent)
+    r:SetSize(516, 34)
+    r:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
+    local rule = Rect(r, "BORDER", COL.soft)
+    rule:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 0, 0)
+    rule:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 0, 0)
+    rule:SetHeight(1)
+    r.head = Label(r, "GameFontNormalSmall")
+    r.head:SetPoint("TOPLEFT", r, "TOPLEFT", 0, -3)
+    r.head:SetWidth(380)
+    r.head:SetWordWrap(false)
+    r.head:SetJustifyH("LEFT")
+    r.state = Label(r, "GameFontHighlightSmall")
+    r.state:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -3)
+    r.state:SetJustifyH("RIGHT")
+    r.text = Label(r, "GameFontHighlightSmall", COL.muted)
+    r.text:SetPoint("TOPLEFT", r, "TOPLEFT", 0, -18)
+    r.text:SetWidth(516)
+    r.text:SetWordWrap(false)
+    r.text:SetJustifyH("LEFT")
+    return r
+end
+
+local function BuildFeedback()
+    local page = CreateFrame("Frame", nil, frame.content)
+    page:SetPoint("TOPLEFT", frame, "TOPLEFT", 17, -70)
+    page:SetSize(516, 510)
+    local f = { kinds = {}, mine = {}, rows = {} }
+    f.title = Label(page, "GameFontNormalLarge")
+    f.title:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -2)
+    -- the inbox characters switch between writing and reading
+    f.writeBtn = Btn(page, 90, 22, "Write")
+    f.inboxBtn = Btn(page, 120, 22, "Inbox")
+    f.inboxBtn:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, 0)
+    f.writeBtn:SetPoint("RIGHT", f.inboxBtn, "LEFT", -6, 0)
+    f.writeBtn:SetScript("OnClick", function() NewUI.fb.mode = "write" NewUI.Refresh() end)
+    f.inboxBtn:SetScript("OnClick", function() NewUI.fb.mode = "inbox" NewUI.Refresh() end)
+
+    -- Write
+    local w = CreateFrame("Frame", nil, page)
+    w:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -30)
+    w:SetSize(516, 480)
+    f.write = w
+    for i, k in ipairs(ns.Feedback.KINDS) do
+        local b = Btn(w, 120, 22, k.label)
+        b:SetPoint("TOPLEFT", w, "TOPLEFT", (i - 1) * 132, 0) -- 4 x 120 + 3 x 12 = 516
+        b:SetScript("OnClick", function() NewUI.fb.kind = k.id NewUI.Refresh() end)
+        b.kind = k.id
+        f.kinds[i] = b
+    end
+    f.hint = Label(w, "GameFontHighlightSmall", COL.muted)
+    f.hint:SetPoint("TOPLEFT", w, "TOPLEFT", 0, -30)
+    f.hint:SetWidth(516)
+    f.hint:SetJustifyH("LEFT")
+    local box = CreateFrame("Frame", nil, w)
+    box:SetPoint("TOPLEFT", w, "TOPLEFT", 0, -60)
+    box:SetSize(516, 150)
+    local bg = Rect(box, "BACKGROUND", COL.field)
+    bg:SetAllPoints(box)
+    local edge = Rect(box, "BORDER", COL.line)
+    edge:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 0, 0)
+    edge:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
+    edge:SetHeight(1)
+    local eb = CreateFrame("EditBox", nil, box)
+    eb:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -8)
+    eb:SetSize(500, 134)
+    eb:SetMultiLine(true)
+    eb:SetAutoFocus(false)
+    eb:SetFontObject(ChatFontNormal or GameFontHighlight)
+    eb:SetMaxLetters(ns.Feedback.MAX)
+    eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    eb:SetScript("OnTextChanged", function() NewUI.FillFeedbackCount() end)
+    box:EnableMouse(true)
+    box:SetScript("OnMouseDown", function() eb:SetFocus() end)
+    f.edit = eb
+    f.count = Label(w, "GameFontHighlightSmall", COL.muted)
+    f.count:SetPoint("TOPLEFT", w, "TOPLEFT", 0, -220)
+    f.send = Btn(w, 100, 22, "Send")
+    f.send:SetPoint("TOPRIGHT", w, "TOPRIGHT", 0, -216)
+    f.send:SetScript("OnClick", function() NewUI.SendFeedback() end)
+    f.today = Label(w, "GameFontHighlightSmall", COL.muted)
+    f.today:SetPoint("RIGHT", f.send, "LEFT", -10, 0)
+    f.status = Label(w, "GameFontNormalSmall")
+    f.status:SetPoint("TOPLEFT", w, "TOPLEFT", 0, -246)
+    f.status:SetWidth(516)
+    f.status:SetJustifyH("LEFT")
+    f.mineHead = Label(w, "GameFontNormal")
+    f.mineHead:SetPoint("TOPLEFT", w, "TOPLEFT", 0, -272)
+    f.mineHead:SetText("Your messages")
+    local rule = Rect(w, "BORDER", COL.line)
+    rule:SetPoint("TOPLEFT", w, "TOPLEFT", 0, -290)
+    rule:SetPoint("TOPRIGHT", w, "TOPRIGHT", 0, -290)
+    rule:SetHeight(1)
+    for i = 1, NewUI.FB_MINE do f.mine[i] = FbRow(w, -292 - (i - 1) * 34) end
+    f.mineEmpty = Label(w, "GameFontHighlightSmall", COL.muted)
+    f.mineEmpty:SetPoint("TOPLEFT", w, "TOPLEFT", 0, -300)
+    f.mineEmpty:SetText("Nothing sent yet.")
+
+    -- Inbox
+    local ib = CreateFrame("Frame", nil, page)
+    ib:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -30)
+    ib:SetSize(516, 480)
+    ib:EnableMouseWheel(true)
+    ib:SetScript("OnMouseWheel", function(_, delta)
+        NewUI.fb.offset = math.max(0, (NewUI.fb.offset or 0) - delta)
+        NewUI.Refresh()
+    end)
+    f.inbox = ib
+    for i = 1, NewUI.FB_ROWS do
+        local r = FbRow(ib, -(i - 1) * 34)
+        r:SetScript("OnClick", function(self)
+            if self.entry then NewUI.fb.selected = self.entry.from .. "/" .. self.entry.id end
+            NewUI.Refresh()
+        end)
+        r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        f.rows[i] = r
+    end
+    f.inboxEmpty = Label(ib, "GameFontNormalLarge", COL.muted)
+    f.inboxEmpty:SetPoint("TOP", ib, "TOP", 0, -90)
+    f.inboxEmpty:SetText("No feedback yet.")
+    local dr = Rect(ib, "BORDER", COL.line)
+    dr:SetPoint("TOPLEFT", ib, "TOPLEFT", 0, -6 * 34 - 4)
+    dr:SetPoint("TOPRIGHT", ib, "TOPRIGHT", 0, -6 * 34 - 4)
+    dr:SetHeight(1)
+    f.detailHead = Label(ib, "GameFontNormal")
+    f.detailHead:SetPoint("TOPLEFT", ib, "TOPLEFT", 0, -6 * 34 - 14)
+    f.detailHead:SetWidth(516)
+    f.detailHead:SetJustifyH("LEFT")
+    f.detail = Label(ib, "GameFontHighlight")
+    f.detail:SetPoint("TOPLEFT", ib, "TOPLEFT", 0, -6 * 34 - 34)
+    f.detail:SetWidth(516)
+    f.detail:SetJustifyH("LEFT")
+    f.detail:SetJustifyV("TOP")
+    f.done = Btn(ib, 110, 22, "Mark done")
+    f.done:SetPoint("BOTTOMLEFT", ib, "BOTTOMLEFT", 0, 4)
+    f.done:SetScript("OnClick", function()
+        local e = NewUI.FeedbackSelected()
+        if e then ns.Feedback.SetDone(e, e.new) end
+    end)
+    f.delete = Btn(ib, 90, 22, "Delete")
+    f.delete:SetPoint("LEFT", f.done, "RIGHT", 8, 0)
+    f.delete:SetScript("OnClick", function()
+        local e = NewUI.FeedbackSelected()
+        if e then
+            NewUI.fb.selected = nil
+            ns.Feedback.Delete(e)
+        end
+    end)
+    frame.fb = f
+    return page
+end
+
+function NewUI.FeedbackSelected()
+    local key = NewUI.fb.selected
+    return key and ns.Feedback.Db().inbox[key] or nil
+end
+
+function NewUI.FillFeedbackCount()
+    local f = frame and frame.fb
+    if not f then return end
+    local n = ns.Feedback.Letters(f.edit:GetText() or "")
+    f.count:SetText(n .. " / " .. ns.Feedback.MAX .. " letters")
+end
+
+function NewUI.SendFeedback()
+    local f = frame.fb
+    local m, why = ns.Feedback.Write(NewUI.fb.kind, f.edit:GetText() or "")
+    if m then
+        f.edit:SetText("")
+        f.edit:ClearFocus()
+        NewUI.fb.status = ns.Feedback.AmInbox() and "Kept in your inbox."
+            or "Sent! It reaches the maker of Omen Deaths as soon as you are both online."
+        NewUI.fb.statusBad = false
+    else
+        NewUI.fb.status, NewUI.fb.statusBad = why, true
+    end
+    NewUI.Refresh()
+end
+
+local function FillFeedback(now)
+    local f, s, FB = frame.fb, NewUI.fb, ns.Feedback
+    local inbox = FB.AmInbox()
+    if not inbox then s.mode = "write" end
+    Show(f.writeBtn, inbox)
+    Show(f.inboxBtn, inbox)
+    if inbox then
+        local new = FB.NewCount()
+        f.inboxBtn:SetText(new > 0 and ("Inbox (" .. new .. " new)") or "Inbox")
+        Select(f.writeBtn, s.mode == "write")
+        Select(f.inboxBtn, s.mode == "inbox")
+    end
+    Show(f.write, s.mode == "write")
+    Show(f.inbox, s.mode == "inbox")
+    if s.mode == "write" then
+        f.title:SetText("Tell the maker of Omen Deaths")
+        for _, b in ipairs(f.kinds) do Select(b, b.kind == s.kind) end
+        f.hint:SetText(FB.KIND[s.kind].hint .. "\nOnly the maker can read it.")
+        NewUI.FillFeedbackCount()
+        f.today:SetText("Today: " .. FB.SentToday(now) .. " / " .. FB.PER_DAY)
+        f.status:SetText(s.status or "")
+        Paint(f.status, s.statusBad and COL.crimson or COL.bright)
+        local mine = FB.Mine()
+        Show(f.mineEmpty, #mine == 0)
+        for i, r in ipairs(f.mine) do
+            local m = mine[i]
+            Show(r, m ~= nil)
+            if m then
+                r.head:SetText(When(m.t) .. "  ·  " .. FB.KIND[m.k].label)
+                r.state:SetText(FB_STATE[m.state] or m.state)
+                Paint(r.state, m.state == "waiting" and COL.muted or COL.bright)
+                r.text:SetText(Preview(m.text, 90))
+            end
+        end
+    else
+        f.title:SetText("Feedback inbox")
+        local list = FB.Inbox()
+        -- new ones first, then the done ones; each by arrival
+        local ordered = {}
+        for _, e in ipairs(list) do if e.new then ordered[#ordered + 1] = e end end
+        for _, e in ipairs(list) do if not e.new then ordered[#ordered + 1] = e end end
+        s.offset = math.min(s.offset or 0, math.max(0, #ordered - NewUI.FB_ROWS))
+        Show(f.inboxEmpty, #ordered == 0)
+        if not NewUI.FeedbackSelected() then s.selected = ordered[1] and (ordered[1].from .. "/" .. ordered[1].id) or nil end
+        for i, r in ipairs(f.rows) do
+            local e = ordered[i + s.offset]
+            r.entry = e
+            Show(r, e ~= nil)
+            if e then
+                local chosen = s.selected == e.from .. "/" .. e.id
+                r.head:SetText((chosen and "> " or "") .. FB.KIND[e.k].label .. "  ·  " .. e.from .. "  ·  " .. When(e.got))
+                Paint(r.head, e.new and COL.bright or COL.muted)
+                r.state:SetText(e.new and "New" or "Done")
+                Paint(r.state, e.new and COL.bright or COL.muted)
+                r.text:SetText(Preview(e.text, 90))
+            end
+        end
+        local e = NewUI.FeedbackSelected()
+        Show(f.detailHead, e ~= nil)
+        Show(f.detail, e ~= nil)
+        Show(f.done, e ~= nil)
+        Show(f.delete, e ~= nil)
+        if e then
+            f.detailHead:SetText(FB.KIND[e.k].label .. " from " .. e.from .. "  ·  written " .. When(e.t)
+                .. (e.v and e.v ~= "" and ("  ·  v" .. e.v) or ""))
+            f.detail:SetText(e.text)
+            f.done:SetText(e.new and "Mark done" or "Mark new")
+        end
+    end
+end
+
 local function Build()
     state = ns.db.settings
     state.period = state.period or "week"
@@ -535,6 +810,7 @@ local function Build()
 
     frame.settingsPage = BuildSettings()
     frame.awardsPage = BuildAwards()
+    frame.feedbackPage = BuildFeedback()
 
     -- footer, in the strip of the game's window
     frame.footLeft = Label(frame, "GameFontHighlightSmall", COL.muted)
@@ -795,10 +1071,11 @@ function NewUI.Page(id, book, now)
         page.note = "Only you can see this tab"
         page.building = "Soon you can choose here who may import the sign-ups and write raid plans."
         page.noBoard = true
-    elseif id == "custom" then
-        page.note = "Your own death lines"
-        page.building = "Soon you can write your own funny death lines for your guildies."
-        page.noBoard = true
+    elseif id == "feedback" then
+        local FB = ns.Feedback
+        page.noBoard, page.feedback = true, true
+        page.left = FB.AmInbox() and (FB.NewCount() .. " new  ·  " .. #FB.Inbox() .. " in all")
+            or ("Sent today: " .. FB.SentToday(now) .. " / " .. FB.PER_DAY)
     elseif id == "settings" then
         page.note = "Saved for this account"
         page.noBoard, page.settings = true, true
@@ -1002,6 +1279,8 @@ function NewUI.Refresh()
     Show(frame.settingsPage, page.settings == true)
     Show(frame.awardsPage, page.awards ~= nil)
     if page.awards then FillAwards(page.awards) end
+    Show(frame.feedbackPage, page.feedback == true)
+    if page.feedback then FillFeedback(ns.Now()) end
     Show(frame.building, page.building ~= nil)
     frame.building.title:SetText(page.buildingTitle or "Under Construction")
     frame.building.text:SetText(page.building or "")

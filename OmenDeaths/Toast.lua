@@ -522,7 +522,10 @@ function Toast.Death(owner, rec, shared)
     if not mine and ns.db.settings.sound then Toast.Sound(rec.g) end
     local headline, named, template, n
     local sharedText = not mine and shared and shared.text
-    if mine and rec.fd then
+    if mine and rec.di then
+        -- Divine Intervention (0.9.16): my own popup thanks me
+        headline, named = rec.dt and ("You gave your life for " .. rec.dt .. ". A true hero.") or "You gave your life with Divine Intervention. A true hero.", false
+    elseif mine and rec.fd then
         headline, named = "Your very first death. The deathless run is over.", false
     elseif mine then
         headline, named = Pick(SELF), false
@@ -540,7 +543,9 @@ function Toast.Death(owner, rec, shared)
             or ns.Lines.Render(ns.Lines.WithLevel(template, rec), colored, rec.k, n)
         ns.Print(text .. (detail ~= "" and (" — " .. detail) or ""))
     end
-    if ns.db.settings.toast then Show(headline, detail, rec.fd and Toast.FirstStyle(rec.l) or nil) end
+    -- a sacrifice: gold, as the Deathless 30 popup (Toast.DEATHLESS[30])
+    local style = rec.di and Toast.DEATHLESS[30] or rec.fd and Toast.FirstStyle(rec.l) or nil
+    if ns.db.settings.toast then Show(headline, detail, style) end
 end
 
 -- Deathless (0.9.11): the popup grows with the step. 10 and 20 only go to guild chat (the user's plan);

@@ -367,6 +367,17 @@ Lines.SETS = {
         [60] = { "LEGEND: {name} reached level 60 WITHOUT DYING ONCE!" },
     },
     deathless60 = { "60 levels. Zero deaths. Bow down, mortals. {name} enters the Hall of the Deathless." },
+    -- Divine Intervention (0.9.16, the user): the paladin dies to save someone. Respect, not a joke.
+    -- saved: {other} = who was saved; plain: the game did not say who. No pronouns (the user's choice).
+    sacrifice = {
+        saved = { "{name} cast Divine Intervention and gave everything so {other} could live. A true hero of Omen.",
+            "The ultimate sacrifice: {name} died so {other} would not. Divine Intervention.",
+            "{other} is alive because {name} chose not to be. Divine Intervention. Respect.",
+            "Hero of the day: {name} gave a life for {other} with Divine Intervention. Somebody owes {name} a drink." },
+        plain = { "{name} cast Divine Intervention and gave everything. A true hero of Omen.",
+            "The ultimate sacrifice: {name} died so someone else would not. Divine Intervention.",
+            "Hero of the day: {name} gave a life with Divine Intervention. Respect." },
+    },
     -- Duels between guildies (0.9.15, the user's idea: "Someone call HR!!!"): a joke after the
     -- result. {name} = the winner, {other} = the loser. fled = the loser ran away (Probe "F").
     duel = {
@@ -650,6 +661,12 @@ function Lines.Special(rec, name, book)
         if rec.k and set.killer then return set.killer, true, vars end
         if set.plain then return set.plain, false, vars end
     end
+    -- Divine Intervention (0.9.16, the user: the ultimate sacrifice) goes before everything, also
+    -- before a first death; {other} = who was saved, when the game told it
+    if rec.di then
+        if rec.dt then return S.sacrifice.saved, false, { other = rec.dt } end
+        return S.sacrifice.plain, false, {}
+    end
     -- the very first death goes before everything (0.9.11)
     if rec.fd then
         local lv = type(rec.l) == "number" and rec.l or 1
@@ -794,7 +811,9 @@ end
 -- and without the place when the line (text) already names it (0.9.14, the dungeon lines).
 function Lines.Detail(rec, namedKiller, text)
     local cause
-    if rec.k and not namedKiller then
+    if rec.di then
+        cause = nil -- Divine Intervention: the line says it all, only the place follows
+    elseif rec.k and not namedKiller then
         local lvl = Lines.Level(rec.kl)
         local inside = lvl and ("lvl " .. lvl .. (rec.s and (", " .. rec.s) or "")) or rec.s
         cause = "to " .. rec.k .. (inside and (" (" .. inside .. ")") or "")

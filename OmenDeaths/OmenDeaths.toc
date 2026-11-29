@@ -2,7 +2,7 @@
 ## Title: Omen Deaths
 ## Notes: Guild death leaderboard for <Omen>. Counts your own deaths and shares them with guildies who run the addon.
 ## Author: Omen
-## Version: 0.9.15
+## Version: 0.9.16
 ## IconTexture: Interface\AddOns\OmenDeaths\OmenLogo
 ## SavedVariables: OmenDeathsDB
 
@@ -18,6 +18,7 @@ Awards.lua
 Repair.lua
 Health.lua
 Duels.lua
+Feedback.lua
 Probe.lua
 UI.lua
 NewUI.lua

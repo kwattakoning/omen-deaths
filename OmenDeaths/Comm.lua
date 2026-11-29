@@ -264,11 +264,18 @@ local lastTick
 local pacer = CreateFrame("Frame")
 pacer:Hide()
 
-local function Raw(msg)
+-- prefix and target (0.9.16, Feedback.lua): another prefix, and a whisper to one player instead of
+-- the guild. Both go through the same paced queue, so they share one byte budget.
+local function Raw(msg, prefix, target)
     local api = C_ChatInfo
     local fn = api and api.SendAddonMessage or SendAddonMessage
     if not fn then return "gone" end
-    local ok, result = pcall(fn, Comm.PREFIX, msg, "GUILD")
+    local ok, result
+    if target then
+        ok, result = pcall(fn, prefix or Comm.PREFIX, msg, "WHISPER", target)
+    else
+        ok, result = pcall(fn, prefix or Comm.PREFIX, msg, "GUILD")
+    end
     if not ok then return "gone" end
     if ns.IsSecret(result) then return "throttled" end
     local e = Enum and Enum.SendAddonMessageResult or {}
@@ -334,14 +341,15 @@ pacer:SetScript("OnUpdate", function()
             local msg = Build(item)
             if msg then
                 local cost = #msg + Comm.OVERHEAD
-                local result = budget >= cost and Raw(msg) or "wait"
+                local result = budget >= cost and Raw(msg, item.prefix, item.target) or "wait"
                 if result == "wait" or result == "throttled" then
                     if result == "throttled" then budget = 0 end
                     stop = true
                     kept[#kept + 1] = item
                 else
                     budget = budget - cost
-                    echoes[msg] = (echoes[msg] or 0) + 1
+                    -- only my own guild messages on my prefix come back to me as an echo
+                    if not item.prefix and not item.target then echoes[msg] = (echoes[msg] or 0) + 1 end
                     if item.record then heard[item.record.owner .. "/" .. item.record.t] = now end
                     if item.duel then heard["D/" .. ns.Data.DuelKey(item.duel)] = now end
                     if item.npc then heard["K/" .. item.npc.name] = now end
@@ -368,6 +376,8 @@ end
 function Comm.QueueLength() return #queue end
 
 function Comm.SendRaw(msg) Push({ msg = msg }) end
+-- 0.9.16: on another prefix; target = whisper to that player (nil = the guild)
+function Comm.SendOn(prefix, msg, target) Push({ msg = msg, prefix = prefix, target = target }) end
 
 -- Sends one death record. kind "L" = fresh death, "R" = again.
 function Comm.SendRecord(owner, t, kind, relay, wait)
@@ -702,7 +712,7 @@ function Comm.HeardUpdateClaim(version)
 end
 
 -- What this version brings, for the line in guild chat. Change it with each release.
-Comm.UPDATE_NEWS = "for duel jokes and a fair Hall of Fame"
+Comm.UPDATE_NEWS = "and tell us what you think in the new Feedback tab"
 function Comm.UpdateLine()
     return ns.Toast.Fit("[Omen Deaths] Hey you! Omen Deaths " .. ns.VERSION .. " is out. Install the newest version "
         .. Comm.UPDATE_NEWS .. ": CurseForge app or " .. ns.DOWNLOAD)
