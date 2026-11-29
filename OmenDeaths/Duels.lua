@@ -173,14 +173,21 @@ end
 -- when the winner has no addon (known to me).
 function Duels.Add(book, d, live)
     local before = live and Duels.Ranking(book)
+    local count = live and #Duels.List(book)
     if not ns.Data.AddDuel(book, d) then return false end
-    if live and ns.db then Duels.Tell(book, d, before, Duels.Ranking(book)) end
+    -- fresh = a duel not heard of yet (both duelists report it: the second report is the same duel)
+    if live and ns.db then Duels.Tell(book, d, before, Duels.Ranking(book), #Duels.List(book) > count) end
     return true
 end
 
-function Duels.Tell(book, d, before, after)
+-- 0.9.15 (the user: "Someone call HR!!!"): every new duel gets a joke (Lines.SETS.duel), in my own
+-- chat and in the new champion's guild chat line.
+function Duels.Tell(book, d, before, after, fresh)
     local me = ns.MyName()
     local lines = {}
+    local joke = fresh and ns.Lines.DuelJoke and ns.Lines.DuelJoke(d)
+    local function with(line, sep) return joke and (line .. sep .. joke) or line end
+    local told = false
     for _, name in ipairs({ d.w, d.l }) do
         if not before.info[name] and after.info[name] then
             lines[#lines + 1] = Name(book, name) .. " entered the duel ranking at #" .. Duels.Place(after, name)
@@ -188,8 +195,9 @@ function Duels.Tell(book, d, before, after)
     end
     local old, new = before.champion, after.champion
     if new.name == d.w and old.name ~= d.w then
-        local text = old.name and (d.w .. " took the Omen belt from " .. old.name .. "!") or (d.w .. " is the first Omen champion!")
+        local text = with(old.name and (d.w .. " took the Omen belt from " .. old.name .. "!") or (d.w .. " is the first Omen champion!"), " ")
         lines[#lines + 1] = "NEW OMEN CHAMPION: " .. text
+        told = true
         if ns.Toast.Champion then ns.Toast.Champion(d.w, old.name) end
         local winnerHasAddon = ns.SameChar(d.w, me) or (function()
             for peer in pairs(ns.Comm.peers or {}) do if ns.SameChar(peer, d.w) then return true end end
@@ -198,14 +206,18 @@ function Duels.Tell(book, d, before, after)
         local poster = ns.SameChar(d.by, me) and (ns.SameChar(d.w, me) or not winnerHasAddon)
         if poster and ns.db.settings.guildChat then ns.Toast.Post("[Omen Deaths] NEW OMEN CHAMPION: " .. text, false, "c") end
     elseif new.name == d.w and new.defenses > (old.defenses or 0) then
-        lines[#lines + 1] = Name(book, d.w) .. " defended the Omen belt against " .. Name(book, d.l)
-            .. " (" .. new.defenses .. (new.defenses == 1 and " defense)" or " defenses)")
+        lines[#lines + 1] = with(Name(book, d.w) .. " defended the Omen belt against " .. Name(book, d.l)
+            .. " (" .. new.defenses .. (new.defenses == 1 and " defense)" or " defenses)"), ". ")
+        told = true
     else
         local was, now = Duels.Place(before, d.w), Duels.Place(after, d.w)
         if was and now and now < was then
-            lines[#lines + 1] = Name(book, d.w) .. " beat " .. Name(book, d.l) .. " and climbed to #" .. now
+            lines[#lines + 1] = with(Name(book, d.w) .. " beat " .. Name(book, d.l) .. " and climbed to #" .. now, ". ")
+            told = true
         end
     end
+    -- nothing changed on the ladder (a win over someone below, a friendly rematch): still the joke
+    if joke and not told then lines[#lines + 1] = Name(book, d.w) .. " beat " .. Name(book, d.l) .. " in a duel. " .. joke end
     if ns.db.settings.chat then for _, line in ipairs(lines) do ns.Print(line) end end
 end
 

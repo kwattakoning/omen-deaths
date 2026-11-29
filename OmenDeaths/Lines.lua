@@ -275,6 +275,18 @@ Lines.SETS = {
         [2] = { "[ALL TIME #2] {name} overtakes {other} with {n} deaths. Only {leader} stands between them and eternal shame." },
         [1] = { "[ALL TIME #1] ALL HAIL {NAME}! {n} deaths, {other} has been dethroned. Omen has a new Lord of the Graveyard." },
     },
+    -- 0.9.15 (the user): taking #1 of the week or the month, a second line in guild chat.
+    -- {n} = deaths in that period, {other} = the #1 before; both: {n} the week, {m} the month.
+    lead = {
+        week = { "[#1 THIS WEEK] {name} passes {other} with {n} deaths this week. The Spirit Healer has a new favourite.",
+            "[#1 THIS WEEK] {name} takes the lead from {other}: {n} deaths this week and counting.",
+            "[#1 THIS WEEK] {n} deaths this week. {name} pushes {other} off the top. Someone check on {name}." },
+        month = { "[#1 THIS MONTH] {name} passes {other} with {n} deaths this month. Consistency is key.",
+            "[#1 THIS MONTH] {n} deaths this month: {name} now leads Omen. {other} can only watch.",
+            "[#1 THIS MONTH] {name} takes the monthly crown from {other} with {n} deaths. Long live the corpse." },
+        both = { "[#1 THIS WEEK AND MONTH] {name} leads both: {n} deaths this week, {m} this month. Double crown, zero shame.",
+            "[#1 THIS WEEK AND MONTH] {name} is on top of both lists: {n} this week, {m} this month. Impressive. Worrying, but impressive." },
+    },
     -- mixed into the usual lines, for the class of who died
     class = {
         WARRIOR = { killer = { "{name} charged {killer}. {killer} charged back.", "{name} saved Shield Wall for later. There was no later vs {killer}",
@@ -355,6 +367,19 @@ Lines.SETS = {
         [60] = { "LEGEND: {name} reached level 60 WITHOUT DYING ONCE!" },
     },
     deathless60 = { "60 levels. Zero deaths. Bow down, mortals. {name} enters the Hall of the Deathless." },
+    -- Duels between guildies (0.9.15, the user's idea: "Someone call HR!!!"): a joke after the
+    -- result. {name} = the winner, {other} = the loser. fled = the loser ran away (Probe "F").
+    duel = {
+        win = { "Someone call HR!!!", "HR has been notified.", "{other} would like to file a complaint.",
+            "Workplace violence in the guild is up again.", "The officers saw nothing.",
+            "{other} says it was lag.", "{other} demands a rematch.", "Bandages are in the guild bank, {other}.",
+            "{name} will not shut up about this for a week.", "No guildies were harmed. Pride does not count.",
+            "Friendship status: complicated.", "That one goes in the guild newsletter.",
+            "{other} is fine. Probably.", "Please keep the fighting away from the mailbox." },
+        fled = { "{other} remembered an urgent appointment elsewhere.", "{other} chose a tactical retreat.",
+            "Someone call HR! Never mind, {other} already ran off.", "Running is also a sport, {other}.",
+            "{other} left the building.", "{name} wins by forfeit. {other} wins the sprint." },
+    },
     -- The very first death of a character (0.9.11): always its own line, bigger after a longer run.
     -- {n} = the level, {levels} = the levels it stayed alive.
     first = {
@@ -423,6 +448,7 @@ function Lines.Render(template, name, killer, vars)
         :gsub("{other}", function() return vars.other or "" end)
         :gsub("{leader}", function() return vars.leader or "" end)
         :gsub("{levels}", function() return tostring(vars.levels or "") end)
+        :gsub("{m}", function() return tostring(vars.m or "") end)
         :gsub("{NAME}", function() return Lines.Loud(name) end)
         :gsub("{KILLER}", function() return Lines.Loud(killer or "") end))
 end
@@ -513,6 +539,35 @@ function Lines.RankUp(rec, owner, book)
     end)
     local to = #ahead + 1
     return { from = to + #passed, to = to, n = mine, other = passed[1], leader = ahead[1] and ahead[1].name }
+end
+
+-- Did this death make me #1 of the week or month list? (0.9.15, the user) The same rule as RankUp:
+-- only really passing counts (as many as someone else is not #1: the board puts equal counts by
+-- name), and someone must be passed (the first death of a quiet week is no news).
+-- Returns { n, other } or nil. Counts as the list (Data.Leaderboard, without battlegrounds).
+function Lines.LeadUp(rec, owner, book, period)
+    if not book or not owner or type(rec.t) ~= "number" or not ns.Data.InScope(rec, nil) then return nil end
+    local mine, best, others = 0, 0, {}
+    for _, row in ipairs(ns.Data.Leaderboard(book, period, nil, rec.t)) do
+        if row.name == owner then mine = row.count
+        else
+            if row.count > best then best, others = row.count, {} end
+            if row.count == best then others[#others + 1] = row.name end
+        end
+    end
+    if best < 1 or mine ~= best + 1 then return nil end
+    table.sort(others)
+    return { n = mine, other = others[1] }
+end
+
+-- The second line for taking #1 of the week and/or the month, nil when neither.
+function Lines.LeadLine(rec, owner, book)
+    local w = Lines.LeadUp(rec, owner, book, "week")
+    local m = Lines.LeadUp(rec, owner, book, "month")
+    local set = Lines.SETS.lead
+    local list, v = (w and m) and set.both or w and set.week or m and set.month, w or m
+    if not list then return nil end
+    return "[Omen Deaths] " .. Lines.Render(Lines.Pick(list, "lead"), owner, nil, { n = v.n, other = v.other, m = m and m.n })
 end
 
 Lines.MILESTONES = { [10] = true, [25] = true, [50] = true } -- then every 100 (chosen by the user)
@@ -663,10 +718,17 @@ function Lines.Pick(list, name)
     return list[i]
 end
 
--- The killer's level as the game shows it: -1 = "??" (a skull mob).
+-- A joke for a duel report d (w = winner, l = loser, k = "F" when the loser fled).
+function Lines.DuelJoke(d)
+    local list = d.k == "F" and Lines.SETS.duel.fled or Lines.SETS.duel.win
+    return Lines.Render(Lines.Pick(list, "duel"), d.w, nil, { other = d.l })
+end
+
+-- The killer's level as the game shows it. -1 = a skull mob (the game hides the level, "??"): left out
+-- (0.9.15, the user: "lvl ??" in guild chat looked odd). Still kept in the record as -1.
 function Lines.Level(kl)
-    if type(kl) ~= "number" then return nil end
-    return kl == -1 and "??" or tostring(kl)
+    if type(kl) ~= "number" or kl < 1 then return nil end
+    return tostring(kl)
 end
 
 -- The level goes right after the first time the line names the killer (0.9.11, asked by the guild):
@@ -679,6 +741,46 @@ function Lines.WithLevel(template, rec)
     local at = a and b and math.min(a, b) or a or b
     if not at then return template end
     return template:sub(1, at + 7) .. " (lvl " .. lvl .. ")" .. template:sub(at + 8)
+end
+
+-- The guild chat line: "[Omen Deaths] <funny line> - <detail>. <after>. Deaths this week: N".
+-- after (Custom Messages): a guildie's own words after the place; nil for the addon's own lines.
+function Lines.Compose(text, detail, after, week)
+    local line = "[Omen Deaths] " .. text
+    if detail and detail ~= "" then line = line .. " - " .. detail end
+    if after and after ~= "" then line = line .. ". " .. after end
+    if week and week > 0 then
+        line = line .. ((after and after:find("[%.!?]$")) and " " or ". ") .. "Deaths this week: " .. week
+    end
+    return line
+end
+
+-- Custom Messages (in the making, 28-11-2026, design of the user): a guildie writes the funny line
+-- with only {name} and {killer} as fill-ins, plus optional words after the place. The rest of the
+-- line is the addon's own, so it looks exactly like every other line.
+-- Lengths: the longest detail seen is about 66 letters ("to Scarshield Legionnaire (lvl 52, Shield
+-- Bash) in Blackrock Depths"); with "[Omen Deaths] ", " - " and ". Deaths this week: 31" that is
+-- 105 of the 255 of a chat line, so 150 are left. {name} can grow 6 and {killer} 27 letters (a long
+-- name; a long killer with its level), so 117 for the writer: 80 for the line, 35 after.
+Lines.CUSTOM_MAX, Lines.CUSTOM_AFTER_MAX = 80, 35
+function Lines.CleanCustom(s, max, keepFill)
+    s = tostring(s or ""):gsub("|", "")
+    if keepFill then
+        s = s:gsub("{name}", "\1"):gsub("{killer}", "\2"):gsub("[{}]", ""):gsub("\1", "{name}"):gsub("\2", "{killer}")
+    else
+        s = s:gsub("[{}]", "")
+    end
+    s = s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+    return (s:sub(1, max))
+end
+
+-- The full guild line for a custom message, built the same way as Toast.GuildLine.
+function Lines.CustomLine(template, after, rec, name, week)
+    template = Lines.CleanCustom(template, Lines.CUSTOM_MAX, true)
+    after = Lines.CleanCustom(after, Lines.CUSTOM_AFTER_MAX, false)
+    local named = rec.k ~= nil and template:find("{killer}", 1, true) ~= nil
+    local text = Lines.Render(Lines.WithLevel(template, rec), name, rec.k, {})
+    return Lines.Compose(text, Lines.Detail(rec, named, text), after, week)
 end
 
 function Lines.Merge(a, b)

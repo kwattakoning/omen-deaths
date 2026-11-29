@@ -702,7 +702,7 @@ function Comm.HeardUpdateClaim(version)
 end
 
 -- What this version brings, for the line in guild chat. Change it with each release.
-Comm.UPDATE_NEWS = "for 169 new death lines, lines per dungeon and weekly prizes that change"
+Comm.UPDATE_NEWS = "for duel jokes and a fair Hall of Fame"
 function Comm.UpdateLine()
     return ns.Toast.Fit("[Omen Deaths] Hey you! Omen Deaths " .. ns.VERSION .. " is out. Install the newest version "
         .. Comm.UPDATE_NEWS .. ": CurseForge app or " .. ns.DOWNLOAD)

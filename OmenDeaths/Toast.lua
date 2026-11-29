@@ -235,11 +235,8 @@ ns.On("PLAYER_LOGIN", function() Toast.HookClicks() end)
 -- rank (0.9.6): moved up All Time. Outside the top 3 a short note at the end, always kept whole.
 function Toast.GuildLine(owner, rec, rank)
     local text, named = ns.Lines.For(rec, owner)
-    local line = "[Omen Deaths] " .. text
-    local detail = ns.Lines.Detail(rec, named, text)
-    if detail ~= "" then line = line .. " - " .. detail end
     local n = ns.Data.CountFor(ns.Book(), owner, "week")
-    if n > 0 then line = line .. ". Deaths this week: " .. n end
+    local line = ns.Lines.Compose(text, ns.Lines.Detail(rec, named, text), nil, n)
     if rank and rank.to > 3 then
         local note = " [Rank " .. rank.from .. " > " .. rank.to .. "]"
         return Toast.Fit(line, Toast.CHAT_MAX - #note) .. note, text, named, n
@@ -296,6 +293,9 @@ function Toast.GuildPost(owner, t)
     if Toast.IsBG(rec) then return Toast.Note("bg") end
     local rank = ns.Lines.RankUp(rec, owner, ns.Book())
     local top3 = rank and rank.to <= 3 and Toast.RankLine(owner, rank) or nil
+    -- 0.9.15: #1 of the week or month, a second line too. Only one second line per death: All Time
+    -- top 3 goes first (rarer), so a death never sends three lines.
+    top3 = top3 or (ns.Lines.LeadLine and ns.Lines.LeadLine(rec, owner, ns.Book())) or nil
     -- died in a boss fight: the summary after the fight covers it (Wipe.lua); a top 3 line follows it
     -- the very first death always gets its own line (0.9.11), also in a boss fight
     if ns.Wipe and ns.Wipe.Covers(rec) and not rec.fd then

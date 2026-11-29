@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.15
+- Hall of Fame: a new character that joins the guild after logging in now gets its place at once, not only at its next level-up
+- Hall of Fame: no more cheating in with a made-up level. A level above the one the guild roster shows is ignored, and so is a time in the future
+- Duels: every duel between guildies now comes with a joke ("Someone call HR!!!"), also in the guild chat line of a new champion. Running away gets jokes of its own
+- Guild chat: a second line when someone takes #1 of the week or the month list (only when really passing someone; the All Time top 3 line goes first)
+- Guild chat: a killer whose level the game hides (a skull, shown as ??) gets no level in the line any more, instead of lvl ??
+
 ## 0.9.14
 - Duels: a belt that goes to #2 after a week without a defense is now always announced in guild chat, also when the new champion is offline or has no addon. Once, by the first guildie with the addon who sees it
 - When the game blocks an action of the addon, the addon now remembers which one, so it can be fixed

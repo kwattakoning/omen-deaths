@@ -356,6 +356,20 @@ function Stats.SendMine()
     if e and not Stats.HasDied(book, me) then ns.Comm.SendRaw(Stats.Encode(me, e.lv, e.t, nil, e.c)) end
 end
 
+-- 0.9.15 (28-11-2026, the user: no cheating into the Hall of Fame with a made-up level). A message
+-- could claim any level: now no higher than the level the guild roster shows. +1 because a ding is
+-- sent right after the level-up, and the roster here may not have it yet (not measured: an
+-- assumption, to check in-game). Not in the roster (not read yet): taken as before, a cheat cannot
+-- leave the roster. A time in the future is refused too (it would rank above at the same level):
+-- server time on both sides, +1 s for the two clients reading it on either side of a second.
+Stats.ROSTER_SLACK, Stats.FUTURE_SLACK = 1, 1
+function Stats.Believable(name, lv, t)
+    if t > ns.Now() + Stats.FUTURE_SLACK then return false end
+    local _, real = ns.Comm.RosterMember(name)
+    if real and lv > real + Stats.ROSTER_SLACK then return false end
+    return true
+end
+
 function Stats.Heard(msg, sender)
     local p = {}
     for piece in (msg .. "|"):gmatch("([^|]*)|") do p[#p + 1] = piece end
@@ -363,6 +377,7 @@ function Stats.Heard(msg, sender)
     if p[1] ~= "Y" or not name or name == "" or not lv or not t or not ns.SameChar(name, sender) then return end
     if lv < 1 or lv > Stats.DEATHLESS_TOP then return end
     if name == ns.MyName() then return end
+    if not Stats.Believable(name, lv, t) then return end
     class = class and class:match("^%u+$") or nil
     local book = ns.Book()
     local old = book.deathless and book.deathless[name]
@@ -377,13 +392,32 @@ function Stats.Heard(msg, sender)
     end
 end
 
+-- 0.9.15 fix (28-11-2026, the user's new level 1 character was not in the Hall of Fame): the place
+-- was only made at login and at a level-up. A character that joins the guild after logging in had
+-- no guild at login, so it waited for its next level-up. Now also after a fight, after coming back
+-- from a death and when joining a guild: only when I have no place yet (CheckMine tells the guild).
+function Stats.EnsureMine()
+    local me = ns.db and not InCombat() and ns.GuildName() and ns.MyName()
+    if not me then return end
+    local book = ns.Book()
+    if book.deathless and book.deathless[me] then return end
+    Stats.CheckMine()
+end
+
 -- after a fight, and after coming back from a death (the count has gone up by then)
 for _, event in ipairs({ "PLAYER_REGEN_ENABLED", "PLAYER_UNGHOST", "PLAYER_ALIVE" }) do
     ns.On(event, function()
         Stats.Read()
         if event == "PLAYER_REGEN_ENABLED" and dinged then AfterDing() end
+        Stats.EnsureMine()
     end)
 end
+-- joining a guild: the guild's name comes a moment later, as at login
+ns.On("PLAYER_GUILD_UPDATE", function(unit)
+    if unit ~= nil and ns.Safe(unit) ~= "player" then return end
+    local function go() Stats.Read() Stats.EnsureMine() end
+    if C_Timer and C_Timer.After then C_Timer.After(Stats.LOGIN_DELAY, go) else go() end
+end)
 ns.On("PLAYER_ENTERING_WORLD", function()
     if C_Timer and C_Timer.After then C_Timer.After(Stats.LOGIN_DELAY + 1, Stats.CheckMine) end
 end)
