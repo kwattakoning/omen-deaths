@@ -255,7 +255,13 @@ end
 ---------------------------------------------------------------------------
 -- Sending: one queue, paced by a byte budget.
 ---------------------------------------------------------------------------
-local queue = {}
+-- 0.9.17: two parts, so a frame only looks at what can go now (02-12-2026: a guildie a week behind
+-- = ~1250 records in the queue; up to 0.9.16 every frame walked and copied the whole queue).
+--   ready: due items, in order (a list read from `head`, so taking one shifts nothing)
+--   later: items with a notBefore still ahead, a heap with the soonest on top
+local ready, head, tail = {}, 1, 0 -- ready[head..tail]; # is not reliable once the front is emptied
+local later = {}
+local seq = 0 -- push order, so items due at the same time keep it
 local budget = Comm.BURST
 -- Messages I sent, until the game echoes them back to me. The sender name on the channel
 -- may lack the surname, so "is this me?" is answered by the message itself.
@@ -327,53 +333,93 @@ local function Build(item)
     end
 end
 
+-- The heap of `later`: soonest notBefore on top, then push order.
+local function Sooner(a, b)
+    if a.notBefore ~= b.notBefore then return a.notBefore < b.notBefore end
+    return a.seq < b.seq
+end
+local function HeapPush(item)
+    local i = #later + 1
+    later[i] = item
+    while i > 1 do
+        local up = math.floor(i / 2)
+        if not Sooner(later[i], later[up]) then break end
+        later[i], later[up] = later[up], later[i]
+        i = up
+    end
+end
+local function HeapPop()
+    local top, n = later[1], #later
+    -- two steps: in one assignment the order is not defined, and with one item both are later[1]
+    later[1] = later[n]
+    later[n] = nil
+    n = n - 1
+    local i = 1
+    while true do
+        local l, r, best = i * 2, i * 2 + 1, i
+        if l <= n and Sooner(later[l], later[best]) then best = l end
+        if r <= n and Sooner(later[r], later[best]) then best = r end
+        if best == i then break end
+        later[i], later[best] = later[best], later[i]
+        i = best
+    end
+    return top
+end
+
 pacer:SetScript("OnUpdate", function()
     local now = GetTime()
     budget = math.min(Comm.BURST, budget + (now - (lastTick or now)) * Comm.CPS)
     lastTick = now
-    -- One pass that keeps what still has to go, in order (0.9.5). table.remove per item shifted the
-    -- whole queue each time: with thousands of items that was heavy for one frame.
-    local kept, stop = {}, false
-    for _, item in ipairs(queue) do
-        if stop or (item.notBefore or 0) > now then
-            kept[#kept + 1] = item
-        else
-            local msg = Build(item)
-            if msg then
-                local cost = #msg + Comm.OVERHEAD
-                local result = budget >= cost and Raw(msg, item.prefix, item.target) or "wait"
-                if result == "wait" or result == "throttled" then
-                    if result == "throttled" then budget = 0 end
-                    stop = true
-                    kept[#kept + 1] = item
-                else
-                    budget = budget - cost
-                    -- only my own guild messages on my prefix come back to me as an echo
-                    if not item.prefix and not item.target then echoes[msg] = (echoes[msg] or 0) + 1 end
-                    if item.record then heard[item.record.owner .. "/" .. item.record.t] = now end
-                    if item.duel then heard["D/" .. ns.Data.DuelKey(item.duel)] = now end
-                    if item.npc then heard["K/" .. item.npc.name] = now end
-                    local sp = item.stat and ns.Book().players[item.stat.owner]
-                    if sp and sp.stat then heard["S/" .. item.stat.owner .. "/" .. sp.stat.at] = now end
-                end
+    -- what became due moves over to ready
+    while later[1] and later[1].notBefore <= now do tail = tail + 1; ready[tail] = HeapPop() end
+    while ready[head] do
+        local item = ready[head]
+        local msg = Build(item)
+        if msg then
+            local cost = #msg + Comm.OVERHEAD
+            local result = budget >= cost and Raw(msg, item.prefix, item.target) or "wait"
+            if result == "wait" or result == "throttled" then
+                -- it stays first in line, for the next frame
+                if result == "throttled" then budget = 0 end
+                break
+            else
+                budget = budget - cost
+                -- only my own guild messages on my prefix come back to me as an echo
+                if not item.prefix and not item.target then echoes[msg] = (echoes[msg] or 0) + 1 end
+                if item.record then heard[item.record.owner .. "/" .. item.record.t] = now end
+                if item.duel then heard["D/" .. ns.Data.DuelKey(item.duel)] = now end
+                if item.npc then heard["K/" .. item.npc.name] = now end
+                local sp = item.stat and ns.Book().players[item.stat.owner]
+                if sp and sp.stat then heard["S/" .. item.stat.owner .. "/" .. sp.stat.at] = now end
             end
         end
+        ready[head] = nil
+        head = head + 1
     end
-    queue = kept
-    if not queue[1] then
-        pacer:Hide()
-        lastTick = nil
+    if not ready[head] then
+        ready, head, tail = {}, 1, 0
+        if not later[1] then
+            pacer:Hide()
+            lastTick = nil
+        end
     end
 end)
 
 local function Push(item)
     if not ns.GuildName() then return end
     item.queued = GetTime()
-    queue[#queue + 1] = item
+    seq = seq + 1
+    item.seq = seq
+    if item.notBefore and item.notBefore > item.queued then
+        HeapPush(item)
+    else
+        tail = tail + 1
+        ready[tail] = item
+    end
     pacer:Show()
 end
 
-function Comm.QueueLength() return #queue end
+function Comm.QueueLength() return (tail - head + 1) + #later end
 
 function Comm.SendRaw(msg) Push({ msg = msg }) end
 -- 0.9.16: on another prefix; target = whisper to that player (nil = the guild)

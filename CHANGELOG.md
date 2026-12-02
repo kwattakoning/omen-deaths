@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.17
+- Lighter catching up: when a guildie logs in after days away, the addon of everyone online now only looks at the messages that can go out right now, instead of the whole waiting list every frame (a week behind is about 1250 deaths: up to 1250 checks per frame before, at most 28 now). Same speed, same messages
+
 ## 0.9.16
 - Feedback tab: write a bug, an idea, a new death line or anything else to the maker of Omen Deaths (at most 500 letters, 5 a day). Only the maker can read it; it is delivered when you are both online, and you see when it has arrived. A bug report takes your version and the last error along
 - The Custom Messages tab (beta, never finished) is gone: new lines can be sent as feedback
