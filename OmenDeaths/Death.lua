@@ -370,7 +370,7 @@ local function TryKiller(final, why)
             r.ni, r.kc = ni, kc
             r.kl = killer and level or nil -- the killer's level (0.9.11, asked by the guild), -1 = "??"
             ns.Data.NoteKiller(book, r)
-            if pending.sent then ns.Comm.SendRecord(pending.owner, pending.t, "R") end
+            if pending.sent then ns.Comm.SendRecord(pending.owner, pending.t, "R", nil, nil, true) end
             ns.Changed()
         end
         Done()
@@ -483,7 +483,7 @@ function Death.Record()
     -- killer not known yet: the line comes later, so guildies hold their popup for it
     local lineFollows = pending ~= nil
     if pending then pending.sent = true end
-    ns.Comm.SendRecord(me, rec.t, "L", nil, lineFollows)
+    ns.Comm.SendRecord(me, rec.t, "L", nil, lineFollows, true) -- before any sync in the queue (0.9.18)
     ns.Changed()
     if ns.Toast then ns.Toast.Death(me, book.players[me].deaths[rec.t]) end
 end

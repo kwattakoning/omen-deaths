@@ -107,6 +107,47 @@ function Toast.LogPost(kind, queued, ok, click)
     while #log > Toast.POST_LOG_KEEP do table.remove(log, 1) end
 end
 
+-- How late a guildie's popup comes (0.9.18, the user saw it long after the guild chat line). Per popup:
+-- o = owner, t = death time, d = seconds after the death (server clock, the same for everyone),
+-- c = seconds after that guildie's chat line (negative: the popup came first; nil: no line seen),
+-- h = how: a = at once, l = held until its line came, e = the line came first, f = never got its line
+-- (shown after LINE_WAIT), v = the sender's version as last heard.
+-- KEEP 200: a day of the guild (last 7 days to 02-12-2026: 1250 deaths, ~180 a day).
+Toast.POPUP_LOG_KEEP = 200
+local chatAt = {}    -- guildie -> GetTime() of their latest [Omen Deaths] chat line
+local noChatYet = {} -- guildie -> popup log entry still waiting for its chat line
+function Toast.LogPopup(owner, rec, how)
+    local db = ns.db
+    if not db or not rec or owner == ns.MyName() or Toast.IsBG(rec) then return end
+    local log = type(db.popupLog) == "table" and db.popupLog or {}
+    db.popupLog = log
+    local now = GetTime()
+    local e = { o = owner, t = rec.t, d = ns.Now() - rec.t, h = how }
+    local peer = ns.Comm.peers and ns.Comm.peers[owner]
+    e.v = peer and peer.version or nil
+    -- a chat line within LINE_WAIT before: the one of this death (the longest a line comes after it)
+    if chatAt[owner] and now - chatAt[owner] <= Toast.LINE_WAIT then
+        e.c = math.floor((now - chatAt[owner]) * 10 + 0.5) / 10
+        chatAt[owner] = nil
+    else
+        noChatYet[owner] = { e = e, at = now }
+    end
+    log[#log + 1] = e
+    while #log > Toast.POPUP_LOG_KEEP do table.remove(log, 1) end
+end
+function Toast.HeardGuildLine(text, sender)
+    if ns.IsSecret(text) or type(text) ~= "string" or text:sub(1, 13) ~= "[Omen Deaths]" then return end
+    local name = ns.ShortName(ns.Safe(sender))
+    if not name or ns.SameChar(name, ns.MyName()) then return end
+    local now, wait = GetTime(), noChatYet[name]
+    noChatYet[name] = nil
+    if wait and now - wait.at <= Toast.LINE_WAIT then
+        wait.e.c = -math.floor((now - wait.at) * 10 + 0.5) / 10
+    else
+        chatAt[name] = now
+    end
+end
+
 -- The log for the Health report: "d35w12c,d35" = newest first, kind + seconds before `now`
 -- (+ w seconds waited, c at a click, x refused), as many as fit in maxLen bytes.
 function Toast.PostLogText(now, maxLen)
@@ -179,7 +220,10 @@ function Toast.Heard(text, sender)
     waiting = nil
     Report()
 end
-ns.On("CHAT_MSG_GUILD", function(text, sender) Toast.Heard(text, sender) end)
+ns.On("CHAT_MSG_GUILD", function(text, sender)
+    Toast.Heard(text, sender)
+    Toast.HeardGuildLine(text, sender)
+end)
 
 -- The player clicked: my line that waits for a click goes out now, once.
 function Toast.Click()
@@ -477,6 +521,7 @@ function Toast.Incoming(owner, rec, wait)
     local line = earlyLines[key]
     earlyLines[key] = nil
     if line then
+        Toast.LogPopup(owner, rec, "e")
         Toast.Death(owner, rec, line)
     elseif wait then
         heldDeaths[key] = true
@@ -485,10 +530,12 @@ function Toast.Incoming(owner, rec, wait)
                 if not heldDeaths[key] then return end
                 heldDeaths[key] = nil
                 local p = ns.Book().players[owner]
+                Toast.LogPopup(owner, rec, "f")
                 Toast.Death(owner, p and p.deaths[rec.t] or rec)
             end)
         end
     else
+        Toast.LogPopup(owner, rec, "a")
         Toast.Death(owner, rec)
     end
 end
@@ -500,7 +547,10 @@ function Toast.HeardLine(owner, t, line)
     if heldDeaths[key] then
         heldDeaths[key] = nil
         -- from the book: it has the killer that arrived after the first message
-        if rec then Toast.Death(owner, rec, line) end
+        if rec then
+            Toast.LogPopup(owner, rec, "l")
+            Toast.Death(owner, rec, line)
+        end
     elseif not rec then
         earlyLines[key] = line
     end

@@ -259,7 +259,16 @@ end
 -- = ~1250 records in the queue; up to 0.9.16 every frame walked and copied the whole queue).
 --   ready: due items, in order (a list read from `head`, so taking one shifts nothing)
 --   later: items with a notBefore still ahead, a heap with the soonest on top
-local ready, head, tail = {}, 1, 0 -- ready[head..tail]; # is not reliable once the front is emptied
+-- 0.9.18: urgent goes before ready: the messages of my own fresh death (L, its R with the killer, T).
+-- A guildie's popup waits for them, while my guild chat line goes at once; behind a sync (a guildie a
+-- day behind = ~180 records, ~30 s) the popup came long after the chat line (user, 02-12-2026).
+-- A list is { head, tail }: items[head..tail]; # is not reliable once the front is emptied.
+local function NewList() return { head = 1, tail = 0 } end
+local urgent, ready = NewList(), NewList()
+local function Add(list, item)
+    list.tail = list.tail + 1
+    list[list.tail] = item
+end
 local later = {}
 local seq = 0 -- push order, so items due at the same time keep it
 local budget = Comm.BURST
@@ -366,14 +375,10 @@ local function HeapPop()
     return top
 end
 
-pacer:SetScript("OnUpdate", function()
-    local now = GetTime()
-    budget = math.min(Comm.BURST, budget + (now - (lastTick or now)) * Comm.CPS)
-    lastTick = now
-    -- what became due moves over to ready
-    while later[1] and later[1].notBefore <= now do tail = tail + 1; ready[tail] = HeapPop() end
-    while ready[head] do
-        local item = ready[head]
+-- Sends from the front of `list` while the budget lasts. False when something has to wait.
+local function Drain(list, now)
+    while list[list.head] do
+        local item = list[list.head]
         local msg = Build(item)
         if msg then
             local cost = #msg + Comm.OVERHEAD
@@ -381,27 +386,34 @@ pacer:SetScript("OnUpdate", function()
             if result == "wait" or result == "throttled" then
                 -- it stays first in line, for the next frame
                 if result == "throttled" then budget = 0 end
-                break
-            else
-                budget = budget - cost
-                -- only my own guild messages on my prefix come back to me as an echo
-                if not item.prefix and not item.target then echoes[msg] = (echoes[msg] or 0) + 1 end
-                if item.record then heard[item.record.owner .. "/" .. item.record.t] = now end
-                if item.duel then heard["D/" .. ns.Data.DuelKey(item.duel)] = now end
-                if item.npc then heard["K/" .. item.npc.name] = now end
-                local sp = item.stat and ns.Book().players[item.stat.owner]
-                if sp and sp.stat then heard["S/" .. item.stat.owner .. "/" .. sp.stat.at] = now end
+                return false
             end
+            budget = budget - cost
+            -- only my own guild messages on my prefix come back to me as an echo
+            if not item.prefix and not item.target then echoes[msg] = (echoes[msg] or 0) + 1 end
+            if item.record then heard[item.record.owner .. "/" .. item.record.t] = now end
+            if item.duel then heard["D/" .. ns.Data.DuelKey(item.duel)] = now end
+            if item.npc then heard["K/" .. item.npc.name] = now end
+            local sp = item.stat and ns.Book().players[item.stat.owner]
+            if sp and sp.stat then heard["S/" .. item.stat.owner .. "/" .. sp.stat.at] = now end
         end
-        ready[head] = nil
-        head = head + 1
+        list[list.head] = nil
+        list.head = list.head + 1
     end
-    if not ready[head] then
-        ready, head, tail = {}, 1, 0
-        if not later[1] then
-            pacer:Hide()
-            lastTick = nil
-        end
+    list.head, list.tail = 1, 0
+    return true
+end
+
+pacer:SetScript("OnUpdate", function()
+    local now = GetTime()
+    budget = math.min(Comm.BURST, budget + (now - (lastTick or now)) * Comm.CPS)
+    lastTick = now
+    -- what became due moves over to ready
+    while later[1] and later[1].notBefore <= now do Add(ready, HeapPop()) end
+    if Drain(urgent, now) then Drain(ready, now) end
+    if not urgent[urgent.head] and not ready[ready.head] and not later[1] then
+        pacer:Hide()
+        lastTick = nil
     end
 end)
 
@@ -410,25 +422,30 @@ local function Push(item)
     item.queued = GetTime()
     seq = seq + 1
     item.seq = seq
-    if item.notBefore and item.notBefore > item.queued then
+    if item.urgent then
+        Add(urgent, item)
+    elseif item.notBefore and item.notBefore > item.queued then
         HeapPush(item)
     else
-        tail = tail + 1
-        ready[tail] = item
+        Add(ready, item)
     end
     pacer:Show()
 end
 
-function Comm.QueueLength() return (tail - head + 1) + #later end
+function Comm.QueueLength()
+    return (urgent.tail - urgent.head + 1) + (ready.tail - ready.head + 1) + #later
+end
 
 function Comm.SendRaw(msg) Push({ msg = msg }) end
 -- 0.9.16: on another prefix; target = whisper to that player (nil = the guild)
 function Comm.SendOn(prefix, msg, target) Push({ msg = msg, prefix = prefix, target = target }) end
 
--- Sends one death record. kind "L" = fresh death, "R" = again.
-function Comm.SendRecord(owner, t, kind, relay, wait)
+-- Sends one death record. kind "L" = fresh death, "R" = again. urgent (0.9.18): my own fresh death
+-- (the L, and the R with the killer found later), before any sync waiting in the queue.
+function Comm.SendRecord(owner, t, kind, relay, wait, urgent)
     local delay = relay and math.random() * Comm.RELAY_JITTER or 0
-    Push({ record = { owner = owner, t = t, kind = kind, wait = wait }, relay = relay, notBefore = GetTime() + delay })
+    Push({ record = { owner = owner, t = t, kind = kind, wait = wait }, relay = relay, notBefore = GetTime() + delay,
+        urgent = urgent and not relay or nil })
 end
 
 function Comm.SendDuel(d) Push({ duel = d }) end
@@ -455,7 +472,7 @@ function Comm.AnswerDuels(after)
 end
 
 function Comm.SendLine(owner, t, text, named, week)
-    Push({ msg = Comm.EncodeLine(owner, t, text, named, week) })
+    Push({ msg = Comm.EncodeLine(owner, t, text, named, week), urgent = true })
 end
 
 -- Sends the game statistic of `owner` (mine right away, someone else's after a random wait).

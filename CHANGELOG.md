@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.18
+- A guildie's death popup no longer comes long after their guild chat line: the messages of your own fresh death now go before any catching up that is waiting to be sent
+- The addon keeps how late each popup came, so it can be checked that this is fixed
+
 ## 0.9.17
 - Lighter catching up: when a guildie logs in after days away, the addon of everyone online now only looks at the messages that can go out right now, instead of the whole waiting list every frame (a week behind is about 1250 deaths: up to 1250 checks per frame before, at most 28 now). Same speed, same messages
 
