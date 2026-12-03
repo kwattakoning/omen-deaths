@@ -378,6 +378,16 @@ Lines.SETS = {
             "The ultimate sacrifice: {name} died so someone else would not. Divine Intervention.",
             "Hero of the day: {name} gave a life with Divine Intervention. Respect." },
     },
+    -- 0.9.19 (the user: "letterlijk een teamkill"): dead to the guildie who just won a duel from you.
+    -- Generic Totem, 29-11-2026: lost to Umi Mizukaze, 2 s later killed by the Serpent Sting still
+    -- ticking. {killer} = the duel's winner.
+    teamkill = {
+        killer = { "[TEAMKILL] {name} lost the duel to {killer}, and then their life too",
+            "[TEAMKILL] The duel was over. Nobody told the damage over time from {killer}. RIP {name}.",
+            "[TEAMKILL] {killer} won the duel against {name}. And then won it again, permanently.",
+            "[TEAMKILL] {name} yielded to {killer}. The DoT did not.",
+            "[TEAMKILL] Friendly duel, {killer} said. {name} has questions. As a ghost." },
+    },
     -- Duels between guildies (0.9.15, the user's idea: "Someone call HR!!!"): a joke after the
     -- result. {name} = the winner, {other} = the loser. fled = the loser ran away (Probe "F").
     duel = {
@@ -653,6 +663,21 @@ function Lines.IsFirst(rec, owner, book)
     return Lines.AllTime(rec, owner, book) == 0
 end
 
+-- A teamkill (0.9.19): killed by a player who won a duel from this character just before. Generic
+-- Totem died 2 s after the duel (a Serpent Sting tick). A damage over time spell keeps ticking for
+-- its whole length: the longest of the old classes is Curse of Agony, 24 s, so 24 s after the
+-- duel still counts. Returns the duel, or nil.
+Lines.TEAMKILL_SEC = 24
+function Lines.Teamkill(rec, name, book)
+    if not (rec.k and rec.kc and name and book and book.duels) then return nil end
+    for _, d in pairs(book.duels) do
+        local after = (rec.t or 0) - (d.t or 0)
+        if after >= 0 and after <= Lines.TEAMKILL_SEC and ns.SameChar(d.l, name) and ns.SameChar(d.w, rec.k) then
+            return d
+        end
+    end
+end
+
 -- The special line that fits, first in this order (one line per death): milestone, together,
 -- streak, plague, clean, level-up, one-shot. Returns list, named, vars; nil when none fits.
 function Lines.Special(rec, name, book)
@@ -667,6 +692,8 @@ function Lines.Special(rec, name, book)
         if rec.dt then return S.sacrifice.saved, false, { other = rec.dt } end
         return S.sacrifice.plain, false, {}
     end
+    -- a teamkill goes before a first death too (0.9.19): it is still that, the Hall of Fame keeps it
+    if Lines.Teamkill(rec, name, book) then return S.teamkill.killer, true, {} end
     -- the very first death goes before everything (0.9.11)
     if rec.fd then
         local lv = type(rec.l) == "number" and rec.l or 1

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.19
+- Teamkill: die to the guildie who just beat you in a duel (a damage over time spell still ticking after the duel) and guild chat gets a [TEAMKILL] line of its own
+
 ## 0.9.18
 - A guildie's death popup no longer comes long after their guild chat line: the messages of your own fresh death now go before any catching up that is waiting to be sent
 - The addon keeps how late each popup came, so it can be checked that this is fixed
