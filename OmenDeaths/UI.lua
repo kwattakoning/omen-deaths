@@ -493,12 +493,13 @@ function UI.Tooltip(row)
     GameTooltip:Show()
 end
 
-local function TopVictims(victims)
+-- at[name] = when that victim reached its count (0.9.20): with equal counts the first stays ahead
+local function TopVictims(victims, at)
     local list = {}
-    for name, n in pairs(victims) do list[#list + 1] = { name = name, n = n } end
+    for name, n in pairs(victims) do list[#list + 1] = { name = name, n = n, reached = at and at[name] } end
     table.sort(list, function(a, b)
         if a.n ~= b.n then return a.n > b.n end
-        return a.name < b.name
+        return ns.Data.Earlier(a, b)
     end)
     local names = {}
     for i = 1, math.min(3, #list) do names[i] = list[i].name end
@@ -579,9 +580,9 @@ function UI.Refresh()
                 row.sub:SetText(ns.Health.Line(d.h) .. " · " .. UI.Ago(d.h.at, now))
             elseif state.view == "killers" then
                 row.icon:SetTexture(d.name == ns.Data.UNKNOWN and QUESTION or d.name == ns.Data.BEFORE and BONE or SKULL)
-                row.name:SetText(d.name)
+                row.name:SetText(ns.NewUI and ns.NewUI.KillerName(d) or d.name)
                 row.name:SetTextColor(1, 0.55, 0.55)
-                row.sub:SetText("Victims: " .. TopVictims(d.victims))
+                row.sub:SetText("Victims: " .. TopVictims(d.victims, d.victimAt))
             else
                 row.icon:SetTexture(ns.ClassIcon(d.class))
                 row.name:SetText(d.name)
@@ -700,6 +701,14 @@ function UI.Slash(msg)
         ns.Print("Beta tabs " .. (ns.db.settings.beta and ("on: " .. table.concat(names, ", ")) or "off")
             .. ". Switch with /omen beta.")
         UI.Refresh()
+        return
+    end
+    -- /omen feedback (0.9.20): the window straight on the Feedback tab (only the new window has it)
+    if msg == "feedback" then
+        if not ns.db or not ns.NewUI then return end
+        if frame then frame:Hide() end
+        ns.NewUI.Show()
+        ns.NewUI.Select("feedback")
         return
     end
     if msg == "health" then

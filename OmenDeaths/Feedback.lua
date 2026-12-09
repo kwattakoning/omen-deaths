@@ -365,6 +365,25 @@ local function Tick()
     if C_Timer and C_Timer.After then C_Timer.After(FB.CHECK, Tick) end
 end
 
+-- 0.9.20 (the user: nobody has used the Feedback tab yet, it must be clear that it exists): one line
+-- in my own chat after logging in or starting the game, not after a /reload. It waits HINT_DELAY
+-- seconds so it comes below what other addons print while loading (10 = Stats.LOGIN_DELAY, the
+-- addon's other login wait; when the others print is not measured). Not for the inbox characters
+-- (the maker), and no more once this character has sent feedback: then they know the tab.
+FB.HINT_DELAY = 10
+FB.HINT = "|cffffd100NEW: Omen Deaths has a Feedback tab!|r Found a bug, have an idea or a funny death line? "
+    .. "Send it to the maker right inside the addon: type |cffffd100/omen feedback|r (or minimap button > Feedback)."
+function FB.ShowHint()
+    if not ns.db or not ns.GuildName() or FB.AmInbox() or #FB.Mine() > 0 then return false end
+    ns.Print(FB.HINT)
+    return true
+end
+ns.On("PLAYER_ENTERING_WORLD", function(isLogin)
+    if isLogin ~= true or FB.hinted then return end
+    FB.hinted = true
+    if C_Timer and C_Timer.After then C_Timer.After(FB.HINT_DELAY, FB.ShowHint) else FB.ShowHint() end
+end)
+
 ns.On("PLAYER_LOGIN", function()
     FB.session = ns.Now()
     local function start()

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.20
+- Killers: a player who killed a guildie gets an Alliance or Horde logo behind their name. New deaths remember it; for older deaths the addon learns it when anyone in the guild sees that player again (target, mouseover or nameplate), and a guildie who killed you has the guild's faction
+- Feast of Winter Veil: during the feast every death line in guild chat is a Winter Veil one (156 new lines, also for first deaths, streaks, milestones, rank-ups and the rest). The addon reads the dates from the game's calendar, and falls back to 15 December to 2 January. Beware the Abominable Greench
+- Did you know there is a Feedback tab? After logging in, a line in your chat says so (not after a /reload, and no more once you have sent feedback). New: /omen feedback opens the window right on that tab
+- Better reports when the game blocks the addon ("Omen Deaths has been blocked from an action"): the addon now notes where it happened, so it can be fixed
+- Duel ranking: 7 days without a duel and you sink below everyone who does duel. No more belt swapping between two players who both stopped
+- Equal scores: whoever reached a score first stays ahead. Catching up is not passing: you only go above someone by having more. This goes for every board (deaths, killers, victims, repairs, awards and the rank-up lines)
+
 ## 0.9.19
 - Teamkill: die to the guildie who just beat you in a duel (a damage over time spell still ticking after the duel) and guild chat gets a [TEAMKILL] line of its own
 

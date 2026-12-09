@@ -207,16 +207,20 @@ function Repair.Board(book, period, now)
     local list = {}
     for name, p in pairs(book.players) do
         if p.rep and ns.Data.Shown(name) then
-            local c, n = 0, 0
+            local c, n, last = 0, 0, nil
             for day, b in pairs(p.rep) do
-                if day >= from then c, n = c + b.c, n + (b.n or 0) end
+                if day >= from then
+                    c, n = c + b.c, n + (b.n or 0)
+                    if b.c > 0 and (not last or day > last) then last = day end
+                end
             end
-            if c > 0 then list[#list + 1] = { name = name, class = p.class, count = c, n = n } end
+            -- reached = the day of the last repair counted (0.9.20: equal sums, the first stays ahead)
+            if c > 0 then list[#list + 1] = { name = name, class = p.class, count = c, n = n, reached = last } end
         end
     end
     table.sort(list, function(a, b)
         if a.count ~= b.count then return a.count > b.count end
-        return a.name < b.name
+        return ns.Data.Earlier(a, b)
     end)
     return list
 end

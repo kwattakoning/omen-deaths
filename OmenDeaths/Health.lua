@@ -23,11 +23,15 @@ function Health.Mine()
             step = tr and tr.step or "?"
         end
     end
-    local err = db.errors or {}
+    -- 0.9.20: only errors of this version; an older count stayed in the report until a new error
+    -- (the user's own blocks of the 0.9.14 marker test still showed on 09-12-2026)
+    local err = type(db.errors) == "table" and db.errors.v == ns.VERSION and db.errors or {}
     local lp = db.lastPost
     local post = lp and lp.r and (lp.r .. (lp.echo and ("/" .. string.format("%.2f", lp.echo)) or ""))
     local posts = ns.Toast and ns.Toast.PostLogText and ns.Toast.PostLogText(ns.Now(), ns.Comm.HEALTH_LOG_LEN)
-    return { v = ns.VERSION, n = #log, miss = missed, step = step, err = err.n or 0, text = err.text, post = post, log = posts }
+    local cw = ns.Toast and ns.Toast.ClickWhyText and ns.Toast.ClickWhyText() or nil
+    return { v = ns.VERSION, n = #log, miss = missed, step = step, err = err.n or 0, text = err.text, post = post, log = posts,
+        cw = cw ~= "" and cw or nil }
 end
 
 -- The post log of a report in words (0.9.5): newest first, plus the biggest number of lines that

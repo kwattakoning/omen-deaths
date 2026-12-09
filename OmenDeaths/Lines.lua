@@ -427,6 +427,267 @@ Lines.SETS = {
     },
 }
 
+-- Feast of Winter Veil (0.9.20, the user: every line in the season, lines chosen by the user on
+-- 09-12-2026, 156 in all, also in tools/winterveil-lines.md). Used instead of the usual set while
+-- Lines.IsWinterVeil(); a set or step missing here keeps its usual lines (raid, battlegrounds,
+-- streaks of lava/drowning/other, first death "close"/"top"). No class, role or dungeon lines mixed in.
+Lines.WINTER = {
+    world = { killer = { "{killer} did not get the memo about the Winter Veil truce. {name} did.",
+            "{name} was gift-wrapped by {killer}. Do not open before the Spirit Healer.",
+            "{killer} unwrapped {name} early",
+            "{name} got coal from Greatfather Winter and a beating from {killer}",
+            "{killer} is clearly on the naughty list. {name} found out the hard way.",
+            "{name} went out for eggnog and met {killer} instead",
+            "{killer} decked the halls with {name}",
+            "{name} will be home for Winter Veil. As a ghost. Thanks, {killer}.",
+            "{killer} sleighed {name}",
+            "{name} wished for a quiet Winter Veil. {killer} had other plans.",
+            "{killer} put {name} under the tree. Six feet under.",
+            "{name} tried to get {killer} under the mistletoe. Wrong mob.",
+            "Silent night, deadly night: {killer} got {name}",
+            "{name} is spending Winter Veil at the graveyard, courtesy of {killer}",
+            "{killer} roasted {name} like a chestnut on an open fire",
+            "{name} offered {killer} a gingerbread cookie. {killer} wanted {name} instead.",
+            "{killer} gave {name} the gift that keeps on giving: a corpse run",
+            "{name} found out {killer} does not celebrate Winter Veil",
+            "'Tis the season to be jolly. {killer} did not get the memo. RIP {name}.",
+            "{killer} jingled {name}'s bells. All the way to the graveyard.",
+            "{name} met {killer} and left a snow angel shape on the ground",
+            "{killer} returned {name} to sender",
+            "{name} was not on {killer}'s nice list",
+            "{killer} made a list and checked it twice. {name} was on it.",
+            "Greatfather Winter saw {name} die to {killer} and quietly took back the presents",
+            "{name} got run over by {killer}'s sleigh",
+            "{killer} stuffed {name}'s stocking. With pain.",
+            "{name} hung up a stocking. {killer} hung up {name}.",
+            "{killer} wrapped up {name} with a bow on top",
+            "{name} lost a snowball fight with {killer}. {killer} used no snowballs." } },
+    dungeon = { killer = { "{killer} gave {name} an early Winter Veil present: a wipe",
+            "{name} pulled {killer} like a Christmas cracker. It went bang.",
+            "{name} came to the dungeon for loot. {killer} gave them coal.",
+            "{killer} was the boss of this Winter Veil party. {name} was the decoration.",
+            "The group got loot. {name} got {killer}. Merry Winter Veil.",
+            "{name} stood in the fire. Not the cozy kind, {killer} made sure of that.",
+            "{killer} dropped {name} like a hot gingerbread cookie",
+            "{name} came to the dungeon for the holidays and stayed forever, thanks to {killer}",
+            "{killer} wrapped {name} up for the healer to unwrap. The healer did not.",
+            "{name} asked the healer for a Winter Veil gift. {killer} delivered first.",
+            "{killer} rang in the holidays by ringing {name}'s bell",
+            "{name} pulled an extra pack for the festive spirit. {killer} said thanks.",
+            "{killer} hung {name} on the dungeon wall like an ornament",
+            "{name} became the star on top of {killer}'s tree",
+            "{killer} is having a merry Winter Veil. {name} is not.",
+            "{name} tried to share the eggnog with {killer}. {killer} shared damage instead.",
+            "Jingle all the way to the graveyard: {name}, courtesy of {killer}",
+            "{name} found the dungeon's real Winter Veil boss: {killer}",
+            "{killer} sent {name} home for the holidays. The graveyard counts as home.",
+            "The tank had aggro on everything except {killer}. Merry Winter Veil, {name}.",
+            "{name} went in for presents and came out in a box, thanks to {killer}",
+            "{killer} unwrapped {name} faster than a kid on Winter Veil morning",
+            "{name} got a little too merry near {killer}",
+            "{killer} gave {name} the cold shoulder. And then the cold everything.",
+            "{name} brought holiday cheer. {killer} brought {name} to the graveyard." },
+        plain = { "{name} died in the dungeon. Winter Veil miracles are not guaranteed.",
+            "{name} took a holiday break at the graveyard",
+            "{name} went down in the dungeon. Someone save them a cookie.",
+            "{name} left the party early. The Winter Veil party, that is.",
+            "{name} fell asleep by the fire. Permanently." } },
+    generic = { plain = { "{name} went to sleep before Winter Veil. A very long sleep.",
+            "{name} is spending the holidays with the Spirit Healer",
+            "{name} got coal this year",
+            "{name} is now a snowman. A dead one.",
+            "Pour one eggnog out for {name}",
+            "{name} won't be home for Winter Veil",
+            "Greatfather Winter crossed {name} off the list. All the lists.",
+            "{name} is lying in the snow. Not to make a snow angel.",
+            "Merry Winter Veil from the graveyard, love {name}",
+            "{name} unwrapped the wrong present" } },
+    fall = { plain = { "{name} slipped on the ice. The ice won.",
+            "{name} tried to fly like Metzen the Reindeer. Metzen has magic. {name} does not.",
+            "{name} took the chimney route. Without the chimney.",
+            "{name} came down faster than Greatfather Winter on a deadline",
+            "{name} jumped down to make a snow angel. From too high.",
+            "{name} went sledding without a sled",
+            "{name} fell like snow. Snow survives the landing.",
+            "{name} tested if the snow was soft. It was not.",
+            "{name} took a short holiday trip. Straight down.",
+            "Rudolph would have flown. {name} fell." } },
+    drown = { plain = { "{name} went ice skating on water that was not frozen",
+            "{name} went for a winter swim. Very winter. Very final.",
+            "{name} dove for presents and found the bottom",
+            "{name} forgot that holiday cheer is not a water breathing potion" } },
+    lava = { plain = { "{name} wanted a warm spot by the fire. Too warm.",
+            "{name} roasted like a chestnut on an open fire",
+            "{name} found the coziest fireplace in Azeroth",
+            "{name} melted like a snowman in the sun. A lava sun." } },
+    fatigue = { plain = { "{name} swam off to deliver presents overseas. Didn't make it.",
+            "{name} tried to swim to Greatfather Winter's house",
+            "{name} went swimming for the holidays and forgot the way back" } },
+    slime = { plain = { "{name} fell into the figgy pudding",
+            "{name} got stuck in the holiday jelly for good" } },
+    -- a player killer in the open world
+    player = { killer = { "{killer} is definitely on the naughty list after killing {name}",
+            "{killer} got an honorable kill from {name} for Winter Veil. Very generous.",
+            "{name} offered {killer} a holiday truce. {killer} declined.",
+            "{killer} left a lump of coal on {name}'s corpse",
+            "No peace on Azeroth this Winter Veil: {killer} got {name}",
+            "{killer} snuck up on {name} like Greatfather Winter. Fewer presents, more stabbing.",
+            "{name} hoped for a gift from {killer}. It was a crit.",
+            "{killer} spread holiday cheer by killing {name}. That's not how it works." } },
+    -- the Winter Veil villain, wherever he gets someone
+    greench = { killer = { "The Abominable Greench stole Winter Veil. And {name}.",
+            "{name} tried to save Winter Veil. The Abominable Greench was not impressed.",
+            "{killer} stole the presents and {name}'s life in one go",
+            "{name} went to Alterac to stop the Greench. The Greench stopped {name}.",
+            "{killer}'s heart is two sizes too small. {name} found out." } },
+    -- steps 2, 3 and 5: four in a row uses 3, ten or more uses 5 (Lines.StreakList)
+    streak = {
+        killer = { [2] = { "{killer} got {name} twice. Two turtle doves, two deaths.",
+            "{name} went back to {killer} for seconds, like at the Winter Veil dinner",
+            "{killer} got {name} again. Some gifts come in pairs." },
+            [3] = { "{killer} {n}, {name} 0. Three French hens would have done better.",
+            "{name} died to {killer} {n} times in a row. {killer} is making it a holiday tradition.",
+            "{name} keeps visiting {killer} for the holidays. {killer} keeps winning." },
+            [5] = { "{KILLER} OWNS {NAME} THIS WINTER VEIL. {n} in a row.",
+            "{name} has died to {killer} {n} times in a row. {killer} gets a stocking in the guild hall now.",
+            "{killer} has claimed {name} {n} times in a row. Greatfather Winter is filing a complaint." } },
+        fall = { [2] = { "{name} slipped on the ice. Again." }, [3] = { "{name} fell {n} times in a row. Somebody salt the roads." },
+            [5] = { "{name} has fallen {n} times in a row. Metzen the Reindeer is giving flying lessons now." } },
+    },
+    -- "close" and "top" keep their usual lines (rare, and meant seriously)
+    first = { low = { killer = { "First blood: {name} died for the first time at level {n}, to {killer}. A Winter Veil to remember." }, plain = { "First blood: {name} died for the first time at level {n}. Merry first death!" } },
+        high = { killer = { "The deathless run is over: {killer} unwrapped {name}'s run at level {n}. {levels} levels, gone for Winter Veil." },
+            plain = { "The deathless run is over: {name} died for the first time at level {n}. {levels} levels of perfection, melted like snow." } } },
+    milestone = { plain = { "{name} just died for the {nth} time! The Spirit Healer is baking a Winter Veil cake.",
+            "Death number {n} for {name}! Greatfather Winter brought a commemorative tombstone.",
+            "{name} reached {n} deaths. Somebody hang this one in the tree.",
+            "{nth} death for {name}! The graveyard is decorated for the occasion." } },
+    together = { killer = { "{killer} got {other} and {name}. Two for the price of one, holiday sale." },
+        plain = { "{name} followed {other} to the graveyard. Home together for the holidays.",
+            "{other} and {name} died side by side under the mistletoe. How romantic." } },
+    plague = { killer = { "{killer} is having a merry Winter Veil: {name} makes {n} Omen members today.",
+            "{killer} is collecting Omen like Winter Veil presents. {name} makes {n} today.",
+            "{killer} has unwrapped {n} Omen members today. {name} is the latest." } },
+    clean = { plain = { "{name} died for the first time in {n} days. The Winter Veil miracle is over.",
+            "{name}'s {n}-day survival streak melted like snow.",
+            "{name} had not died in {n} days. Greatfather Winter took that gift back." } },
+    levelup = { plain = { "{name} got level {n} for Winter Veil and died celebrating",
+            "Ding {n}! Then dead. Merry Winter Veil, {name}.",
+            "{name} unwrapped level {n} and broke it right away" } },
+    oneshot = { killer = { "{killer} took {name} from full health to dead in one hit. Some gifts open fast.",
+            "{name} was one-shot by {killer}. Didn't even get to the eggnog.",
+            "{killer} needed one hit for {name}. Ho ho ho." } },
+    spirit = { plain = { "{name} took the Spirit Healer's deal. Resurrection Sickness for Winter Veil.",
+            "{name} skipped the corpse run through the snow. Understandable. Still shameful.",
+            "{name} paid the Spirit Healer rather than walk through the snow" } },
+    rank = { top3 = { "[ALL TIME TOP 3] {name} passes {other} with death number {n}. A gift for the guild archives." },
+        [2] = { "[ALL TIME #2] {name} overtakes {other} with {n} deaths. Only {leader} stands between them and the top of the tree." },
+        [1] = { "[ALL TIME #1] ALL HAIL {NAME}! {n} deaths, {other} has been dethroned. Omen has a new Greatfather of the Graveyard." } },
+    lead = { week = { "[#1 THIS WEEK] {name} passes {other} with {n} deaths this week. Greatfather Winter is keeping count." },
+        month = { "[#1 THIS MONTH] {name} takes the monthly crown from {other} with {n} deaths. A Winter Veil to remember." },
+        both = { "[#1 THIS WEEK AND MONTH] {name} leads both: {n} deaths this week, {m} this month. Two stockings, both full of coal." } },
+    teamkill = { killer = { "[TEAMKILL] {killer} won the duel against {name}, then gave them a second gift. Nobody asked for it.",
+            "[TEAMKILL] Peace on Azeroth, said {killer}. The DoT disagreed. RIP {name}.",
+            "[TEAMKILL] {name} lost the duel to {killer}, and then Winter Veil too" } },
+    sacrifice = { saved = { "{name} gave the greatest Winter Veil gift of all: Divine Intervention for {other}.",
+            "{other} is home for the holidays because {name} is not. Divine Intervention. Respect." },
+        plain = { "{name} cast Divine Intervention and gave everything. A true Winter Veil hero." } },
+}
+
+-- When is it: the game's calendar first (Blizzard's holiday dates, every year without a new version),
+-- else the dates the user gave: 15 December to 2 January. The calendar counts as an answer once it
+-- shows any holiday today: then Winter Veil there or not decides. No holiday at all = the calendar
+-- did not say (not loaded, or Forever shows none): the dates decide. Not proven in Forever yet:
+-- db.calendarProbe keeps what the calendar gave.
+Lines.WINTER_FROM = { month = 12, day = 15 }
+Lines.WINTER_TO = { month = 1, day = 2 }
+Lines.WINTER_TITLES = { "winter veil", "winterhauch" } -- English, German ("Winterhauchfest")
+Lines.GREENCH = "Abominable Greench"
+
+function Lines.InWinterDates(d)
+    local from, to = Lines.WINTER_FROM, Lines.WINTER_TO
+    return (d.month == from.month and d.day >= from.day) or (d.month == to.month and d.day <= to.day)
+end
+
+function Lines.IsWinterTitle(title)
+    if type(title) ~= "string" then return false end
+    title = title:lower()
+    for _, w in ipairs(Lines.WINTER_TITLES) do
+        if title:find(w, 1, true) then return true end
+    end
+    return false
+end
+
+-- true / false when the calendar shows holidays today, nil when it says nothing.
+function Lines.ReadCalendar()
+    local cal, dt = C_Calendar, C_DateAndTime
+    if type(cal) ~= "table" or type(dt) ~= "table" or not cal.GetNumDayEvents then return nil end
+    local now = ns.Call(dt.GetCurrentCalendarTime)
+    if type(now) ~= "table" or type(now.monthDay) ~= "number" then return nil end
+    -- the month offset counts from the month the calendar shows, not from today
+    local offset = 0
+    local shown = cal.GetMonthInfo and ns.Call(cal.GetMonthInfo, 0)
+    if type(shown) == "table" and type(shown.month) == "number" and type(shown.year) == "number"
+        and type(now.month) == "number" and type(now.year) == "number" then
+        offset = (now.year - shown.year) * 12 + now.month - shown.month
+    end
+    local n = ns.Call(cal.GetNumDayEvents, offset, now.monthDay)
+    if type(n) ~= "number" then return nil end
+    local holidays, found, seen = 0, false, {}
+    for i = 1, math.min(n, 10) do
+        local e = ns.Call(cal.GetDayEvent, offset, now.monthDay, i)
+        if type(e) == "table" then
+            local title, kind = ns.Safe(e.title), ns.Safe(e.calendarType)
+            if kind == "HOLIDAY" then holidays = holidays + 1 end
+            if Lines.IsWinterTitle(title) then found = true end
+            seen[#seen + 1] = tostring(title) .. " / " .. tostring(ns.Safe(e.eventID)) .. " / " .. tostring(kind)
+        end
+    end
+    local answer
+    if found then answer = true elseif holidays > 0 then answer = false end
+    if ns.db then
+        ns.db.calendarProbe = { at = ns.Now(), n = n, offset = offset, answer = answer, events = seen }
+    end
+    return answer
+end
+
+local calendar = {} -- { key = day, answer } for the day it was read
+function Lines.IsWinterVeil(t)
+    if Lines.winterTest ~= nil then return Lines.winterTest end -- tests only
+    local d = date("*t", t or ns.Now())
+    local key = d.year * 10000 + d.month * 100 + d.day
+    if calendar.key ~= key then
+        local ok, answer = pcall(Lines.ReadCalendar)
+        calendar.key, calendar.answer = key, nil
+        if ok then calendar.answer = answer end -- false is an answer too
+    end
+    if calendar.answer ~= nil then return calendar.answer end
+    return Lines.InWinterDates(d)
+end
+
+-- The set for `key`: the Winter Veil one in the season, when there is one.
+function Lines.Set(key, t)
+    return Lines.IsWinterVeil(t) and Lines.WINTER[key] or Lines.SETS[key]
+end
+
+-- The Winter Veil set for an ordinary death, nil outside the season or where it has none.
+function Lines.WinterSet(rec)
+    if not Lines.IsWinterVeil(rec.t) then return nil end
+    local W = Lines.WINTER
+    if rec.k == Lines.GREENCH then return W.greench end
+    local situation = Lines.Situation(rec)
+    if situation == "world" or situation == "above" or situation == "gray" then
+        return rec.kc and W.player or W.world
+    end
+    return W[situation]
+end
+
+-- The calendar's data arrives after login: ask for it, and read it again when it comes.
+ns.On("PLAYER_ENTERING_WORLD", function()
+    if C_Calendar and C_Calendar.OpenCalendar then ns.Call(C_Calendar.OpenCalendar) end
+end)
+ns.On("CALENDAR_UPDATE_EVENT_LIST", function() calendar.key = nil end)
+
 -- The German client names a dungeon in German (seen once: Scharlachrotes Kloster, 27-11-2026)
 Lines.DUNGEON_ALIAS = { ["Scharlachrotes Kloster"] = "Scarlet Monastery" }
 
@@ -513,6 +774,8 @@ function Lines.StreakList(rec, n)
     if n < 2 then return nil end
     local set = Lines.SETS.streak[rec.k and "killer" or ENV[rec.s]] or Lines.SETS.streak.other
     local step = n >= 10 and 10 or n >= 5 and 5 or n
+    local winter = Lines.IsWinterVeil(rec.t) and Lines.WINTER.streak[rec.k and "killer" or ENV[rec.s]]
+    if winter then set, step = winter, n >= 5 and 5 or n >= 3 and 3 or 2 end
     -- 0.9.6: the count up front, so a streak stands out in guild chat (no colours there)
     local tag = "[{n}x STREAK" .. (n >= 10 and "!!!" or n >= 5 and "!" or "") .. "] "
     local list = {}
@@ -537,9 +800,21 @@ function Lines.AllTime(rec, owner, book)
     return math.max(seen, fromStat)
 end
 
+-- When `name` reached its All Time count as it stood at `t` (0.9.20, as Data.Leaderboard): the
+-- latest death up to t, else when the game's statistic was read.
+function Lines.Reached(t, name, book)
+    local p = book.players[name]
+    if not p then return nil end
+    local last
+    for dt, r in pairs(p.deaths) do
+        if dt <= t and ns.Data.InScope(r, nil) and (not last or dt > last) then last = dt end
+    end
+    return last or (p.stat and p.stat.at)
+end
+
 -- Did this death move me up the All Time board? Returns { from, to, n, other, leader } or nil.
 -- Only really passing counts: someone with as many deaths as me stays ahead of me, in both the
--- rank before and after (the board itself orders equal counts by name). Not on my first death.
+-- rank before and after (the board puts who reached a count first ahead, 0.9.20). Not on my first death.
 function Lines.RankUp(rec, owner, book)
     if not book or not owner then return nil end
     local mine = Lines.AllTime(rec, owner, book)
@@ -548,7 +823,7 @@ function Lines.RankUp(rec, owner, book)
     for name in pairs(book.players) do
         if name ~= owner and ns.Data.Shown(name) then
             local n = Lines.AllTime({ t = rec.t, it = "none" }, name, book) or 0
-            if n >= mine then ahead[#ahead + 1] = { name = name, n = n }
+            if n >= mine then ahead[#ahead + 1] = { name = name, n = n, reached = Lines.Reached(rec.t, name, book) }
             elseif n == mine - 1 then passed[#passed + 1] = name end
         end
     end
@@ -556,15 +831,15 @@ function Lines.RankUp(rec, owner, book)
     table.sort(passed)
     table.sort(ahead, function(a, b)
         if a.n ~= b.n then return a.n > b.n end
-        return a.name < b.name
+        return ns.Data.Earlier(a, b)
     end)
     local to = #ahead + 1
     return { from = to + #passed, to = to, n = mine, other = passed[1], leader = ahead[1] and ahead[1].name }
 end
 
 -- Did this death make me #1 of the week or month list? (0.9.15, the user) The same rule as RankUp:
--- only really passing counts (as many as someone else is not #1: the board puts equal counts by
--- name), and someone must be passed (the first death of a quiet week is no news).
+-- only really passing counts (as many as someone else is not #1: the board puts who reached it first
+-- ahead, 0.9.20), and someone must be passed (the first death of a quiet week is no news).
 -- Returns { n, other } or nil. Counts as the list (Data.Leaderboard, without battlegrounds).
 function Lines.LeadUp(rec, owner, book, period)
     if not book or not owner or type(rec.t) ~= "number" or not ns.Data.InScope(rec, nil) then return nil end
@@ -585,7 +860,7 @@ end
 function Lines.LeadLine(rec, owner, book)
     local w = Lines.LeadUp(rec, owner, book, "week")
     local m = Lines.LeadUp(rec, owner, book, "month")
-    local set = Lines.SETS.lead
+    local set = Lines.Set("lead", rec.t)
     local list, v = (w and m) and set.both or w and set.week or m and set.month, w or m
     if not list then return nil end
     return "[Omen Deaths] " .. Lines.Render(Lines.Pick(list, "lead"), owner, nil, { n = v.n, other = v.other, m = m and m.n })
@@ -681,7 +956,7 @@ end
 -- The special line that fits, first in this order (one line per death): milestone, together,
 -- streak, plague, clean, level-up, one-shot. Returns list, named, vars; nil when none fits.
 function Lines.Special(rec, name, book)
-    local S = Lines.SETS
+    local S = setmetatable({}, { __index = function(_, key) return Lines.Set(key, rec.t) end })
     local function pick(set, vars)
         if rec.k and set.killer then return set.killer, true, vars end
         if set.plain then return set.plain, false, vars end
@@ -697,7 +972,7 @@ function Lines.Special(rec, name, book)
     -- the very first death goes before everything (0.9.11)
     if rec.fd then
         local lv = type(rec.l) == "number" and rec.l or 1
-        local set = S.first[Lines.FirstTier(lv)]
+        local set = S.first[Lines.FirstTier(lv)] or Lines.SETS.first[Lines.FirstTier(lv)]
         local list, named = pick(set, nil)
         return list, named, { n = lv, levels = math.max(0, lv - 1) }
     end
@@ -721,6 +996,12 @@ end
 function Lines.For(rec, name, book)
     book = book or (ns.Book and ns.Book())
     local list, named, vars = Lines.Special(rec, name, book)
+    local winter = not list and Lines.WinterSet(rec)
+    if winter then
+        vars = {}
+        if rec.k and winter.killer then list, named = winter.killer, true
+        elseif winter.plain then list, named = winter.plain, false end
+    end
     if not list then
         vars = {}
         local situation = Lines.Situation(rec)

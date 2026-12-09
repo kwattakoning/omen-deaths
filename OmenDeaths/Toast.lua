@@ -82,9 +82,23 @@ end
 ns.On("PLAYER_LOGIN", function() Toast.SeedClickMode() end)
 
 -- My line sent at once did not come back in time: from now on at a click.
-local function Missed()
+-- 0.9.20 (popups late for 1 in 10, 09-12-2026: the lines of clients in click mode wait for the
+-- player's first click; 19 of about 60 clients were in it): why this client went into click mode is
+-- kept in OmenDeathsDB.clickWhy and sent with the Health report. why = "alive" (alive again before the
+-- echo) or "next" (my next line came first); age = seconds since it was sent; mm = a line of mine came
+-- back with other text meanwhile (the echo compares the text: a changed text would look lost).
+local function Missed(why)
     if not waiting or not waiting.auto or waiting.missed then return end
     waiting.missed = true
+    if ns.db then
+        local it
+        if ns.Death and ns.Death.Where then
+            local ok, w = pcall(ns.Death.Where)
+            it = ok and type(w) == "table" and w.it or nil
+        end
+        ns.db.clickWhy = { at = ns.Now(), why = why or "?", it = it, age = math.floor((GetTime() - waiting.at) * 10 + 0.5) / 10,
+            mm = waiting.mismatch, v = ns.VERSION }
+    end
     if ns.db then ns.db.clickMode = true end
     Toast.Note("lost")
     Report()
@@ -178,7 +192,7 @@ poster:SetScript("OnUpdate", function(self)
             if item.mine then Toast.Note("noguild") end
         elseif item.mine then
             -- the line before has not come back yet: it counts as lost
-            Missed()
+            Missed("next")
             if ns.db and ns.db.clickMode then
                 waiting = { msg = item.msg, queued = item.queued, follow = item.follow }
                 Toast.Note("click")
@@ -202,8 +216,17 @@ poster:SetScript("OnUpdate", function(self)
     self:Hide()
 end)
 
-ns.On("PLAYER_ALIVE", function() Missed() end)
-ns.On("PLAYER_UNGHOST", function() Missed() end)
+ns.On("PLAYER_ALIVE", function() Missed("alive") end)
+ns.On("PLAYER_UNGHOST", function() Missed("alive") end)
+
+-- "alive/party/3.2/m" for the Health report: why this client is in click mode, "" when it is not.
+function Toast.ClickWhyText()
+    local db = ns.db
+    if not db or not db.clickMode then return "" end
+    local w = db.clickWhy
+    if type(w) ~= "table" then return "old" end -- went in before 0.9.20 kept the reason
+    return ("%s/%s/%s%s"):format(tostring(w.why), tostring(w.it or "?"), tostring(w.age or "?"), w.mm and "/m" or "")
+end
 
 local function Trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 
@@ -212,7 +235,14 @@ function Toast.Heard(text, sender)
     if not waiting or not waiting.at then return end
     local fromMe = ns.IsSecret(sender) or ns.SameChar(sender, ns.MyName())
     if not fromMe then return end
-    if not ns.IsSecret(text) and (type(text) ~= "string" or Trim(text) ~= Trim(waiting.msg)) then return end
+    if not ns.IsSecret(text) and (type(text) ~= "string" or Trim(text) ~= Trim(waiting.msg)) then
+        -- a line of mine with other text while mine waits for its echo (0.9.20, see Missed)
+        if type(text) == "string" and text:sub(1, 13) == "[Omen Deaths]" then
+            waiting.mismatch = true
+            if ns.db then ns.db.echoMismatch = { at = ns.Now(), sent = waiting.msg:sub(1, 120), got = text:sub(1, 120) } end
+        end
+        return
+    end
     local echo = math.floor((GetTime() - waiting.at) * 100 + 0.5) / 100
     -- only late, not lost: sending at once works on this client after all
     if waiting.missed and ns.db then ns.db.clickMode = false end
@@ -226,8 +256,10 @@ ns.On("CHAT_MSG_GUILD", function(text, sender)
 end)
 
 -- The player clicked: my line that waits for a click goes out now, once.
-function Toast.Click()
+function Toast.Click(src)
+    Toast.lastClick = { src = src or "?", at = GetTime() }
     if not waiting or waiting.at or Locked() then return end
+    Toast.lastClick.send = true
     if not ns.GuildName() then
         waiting = nil
         Toast.Note("noguild")
@@ -252,23 +284,26 @@ end
 
 -- Clicks to listen to: the buttons of the game's popups (StaticPopup1-4, under several names as
 -- client versions differ) and clicks in the world. Only those that exist; hooked once each.
+-- 0.9.20: each hook names its click ("world", "popup1/2", ...), kept in Toast.lastClick for the
+-- block log (Core.lua ns.NoteBlock): which click was it when the game blocked the addon.
 local hooked = {}
-local function Hook(frame, script)
+local function Hook(frame, script, src)
     if type(frame) ~= "table" or hooked[frame] or not frame.HookScript then return end
     hooked[frame] = true
-    pcall(frame.HookScript, frame, script, function() Toast.Click() end)
+    pcall(frame.HookScript, frame, script, function() Toast.Click(src) end)
 end
 function Toast.HookClicks()
-    Hook(WorldFrame, "OnMouseDown")
+    Hook(WorldFrame, "OnMouseDown", "world")
     for i = 1, Toast.POPUPS do
         local p = _G["StaticPopup" .. i]
         if type(p) == "table" then
             -- rawget: a frame's child keys are plain fields; a missing one is simply nil
             local box = rawget(p, "ButtonContainer")
             for j = 1, 4 do
-                Hook(rawget(p, "button" .. j), "OnClick")
-                Hook(_G["StaticPopup" .. i .. "Button" .. j], "OnClick")
-                if type(box) == "table" then Hook(rawget(box, "Button" .. j), "OnClick") end
+                local src = "popup" .. i .. "/" .. j
+                Hook(rawget(p, "button" .. j), "OnClick", src)
+                Hook(_G["StaticPopup" .. i .. "Button" .. j], "OnClick", src)
+                if type(box) == "table" then Hook(rawget(box, "Button" .. j), "OnClick", src) end
             end
         end
     end
@@ -290,7 +325,7 @@ end
 
 -- The second line when I pass someone in the All Time top 3.
 function Toast.RankLine(owner, rank)
-    local sets = ns.Lines.SETS.rank
+    local sets = ns.Lines.Set("rank")
     local list = sets[rank.to] or sets.top3
     return "[Omen Deaths] " .. ns.Lines.Render(list[math.random(#list)], owner, nil,
         { n = rank.n, other = rank.other, leader = rank.leader })
@@ -300,7 +335,7 @@ end
 function Toast.SpiritPost(entry)
     if not ns.db or not ns.db.settings.guildChat or not ns.GuildName() then return end
     if entry and (entry.it == "pvp" or entry.it == "arena") then return end
-    local list = ns.Lines.SETS.spirit.plain
+    local list = ns.Lines.Set("spirit").plain
     Toast.Post("[Omen Deaths] " .. ns.Lines.Render(list[math.random(#list)], ns.MyName()), false, "s")
 end
 

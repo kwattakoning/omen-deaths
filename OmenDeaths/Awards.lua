@@ -18,10 +18,13 @@ Awards.SAME_WEEK = 60
 
 function Awards.WeekStart() return ns.Data.PeriodStart("week") end
 
-local function Best(counts)
+-- at[name] = when that score was reached (its latest counted death). Equal scores (0.9.20, the
+-- user): who reached it first wins, the name only when that is the same too.
+local function Best(counts, at)
     local best, n
     for name, c in pairs(counts) do
-        if not n or c > n or (c == n and name < best) then best, n = name, c end
+        local first = n and c == n and ((at[name] or 0) < (at[best] or 0) or (at[name] == at[best] and name < best))
+        if not n or c > n or first then best, n = name, c end
     end
     return best, n
 end
@@ -59,8 +62,8 @@ Awards.BACK = 4
 -- Battlegrounds not counted (as Everywhere on the leaderboard).
 function Awards.Tally(book, from, to)
     local defs = Awards.PRIZES
-    local counts, places, total = {}, {}, 0
-    for i = 1, #defs do counts[i], places[i] = {}, {} end
+    local counts, places, at, total = {}, {}, {}, 0
+    for i = 1, #defs do counts[i], places[i], at[i] = {}, {}, {} end
     for name, p in pairs(book.players) do
         if ns.Data.Shown(name) then
             for t, r in pairs(p.deaths) do
@@ -73,7 +76,10 @@ function Awards.Tally(book, from, to)
                             places[i][key] = seen
                             if seen[r.z] then key = nil else seen[r.z] = true end
                         end
-                        if key then counts[i][key] = (counts[i][key] or 0) + 1 end
+                        if key then
+                            counts[i][key] = (counts[i][key] or 0) + 1
+                            if not at[i][key] or t > at[i][key] then at[i][key] = t end
+                        end
                     end
                 end
             end
@@ -81,7 +87,7 @@ function Awards.Tally(book, from, to)
     end
     local out = {}
     for i, def in ipairs(defs) do
-        local who, n = Best(counts[i])
+        local who, n = Best(counts[i], at[i])
         out[i] = { def = def, who = who, n = n }
     end
     return out, total

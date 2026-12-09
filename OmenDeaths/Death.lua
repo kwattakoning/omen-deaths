@@ -224,13 +224,25 @@ end
 -- What the killer is, from its GUID (0.9.8, for its portrait on the Killers tab). Measured in the
 -- recap: "Creature-0-6858-2970-21-258804-A544C1ADC6", the sixth part is the NPC number (18 of 19
 -- killers; the other was a player). Returns the NPC number, or nil and the class of a player.
+-- 0.9.20: for a player also the faction ("A" or "H", nil = unknown) and the race the game gave.
+-- The faction is the game's own when the killer is still on screen (UnitFactionGroup); else it
+-- follows from the race (RACE_FACTION). Not from the class: in Forever an Undead can be a Paladin.
+Death.RACE_FACTION = {
+    Human = "A", Dwarf = "A", NightElf = "A", Gnome = "A", Draenei = "A", Worgen = "A", VoidElf = "A",
+    LightforgedDraenei = "A", DarkIronDwarf = "A", KulTiran = "A", Mechagnome = "A",
+    Orc = "H", Scourge = "H", Tauren = "H", Troll = "H", BloodElf = "H", Goblin = "H", Nightborne = "H",
+    HighmountainTauren = "H", MagharOrc = "H", ZandalariTroll = "H", Vulpera = "H",
+} -- Pandaren, Dracthyr and Earthen can be either: from the race alone, unknown
 function Death.KillerKind(guid)
     if type(guid) ~= "string" then return end
     local npc = guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-") or guid:match("^Vehicle%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")
     if npc then return tonumber(npc) end
     if guid:match("^Player%-") then
-        local _, class = ns.Call(GetPlayerInfoByGUID, guid)
-        return nil, type(class) == "string" and class ~= "" and class or "PLAYER"
+        local _, class, _, race = ns.Call(GetPlayerInfoByGUID, guid)
+        local unit = Death.FindUnit(guid)
+        local f = unit and ns.Data.FACTION_CODE[ns.Call(UnitFactionGroup, unit) or ""]
+        if not f and type(race) == "string" then f = Death.RACE_FACTION[race] end
+        return nil, type(class) == "string" and class ~= "" and class or "PLAYER", f, race
     end
 end
 
@@ -323,9 +335,10 @@ function Death.ReadKiller(tr, deathT)
         tr.maxHealth = Seen(max)
         oneShot = type(max) == "number" and max > 0 and type(hp) == "number" and hp >= max or nil
     end
-    local ni, kc
-    if killer then ni, kc = Death.KillerKind(ns.Safe(blow.sourceGUID)) end
-    if killer or cause then return killer, cause, tier, oneShot, ni, kc, level end
+    local ni, kc, kf, race
+    if killer then ni, kc, kf, race = Death.KillerKind(ns.Safe(blow.sourceGUID)) end
+    if kc then tr.race, tr.kf = Seen(race), kf end -- measurement (0.9.20): what the game gave for a player
+    if killer or cause then return killer, cause, tier, oneShot, ni, kc, level, kf end
 end
 
 -- The death is complete (killer known, or given up on): time for the guild chat line.
@@ -343,7 +356,7 @@ end
 local function TryKiller(final, why)
     if not pending then return end
     local tr = { why = why or "?" }
-    local killer, cause, tier, oneShot, ni, kc, level = Death.ReadKiller(tr, pending.t)
+    local killer, cause, tier, oneShot, ni, kc, level, kf = Death.ReadKiller(tr, pending.t)
     -- Divine Intervention seen at the cast: nothing to wait for, the line goes at once
     local mine = ns.Book().players[pending.owner]
     if mine and mine.deaths[pending.t] and mine.deaths[pending.t].di and not cause then cause = Death.DI_NAME end
@@ -369,6 +382,7 @@ local function TryKiller(final, why)
             r.os = oneShot
             r.ni, r.kc = ni, kc
             r.kl = killer and level or nil -- the killer's level (0.9.11, asked by the guild), -1 = "??"
+            r.kf = killer and kf or nil -- the faction of a player killer (0.9.20)
             ns.Data.NoteKiller(book, r)
             if pending.sent then ns.Comm.SendRecord(pending.owner, pending.t, "R", nil, nil, true) end
             ns.Changed()
@@ -591,8 +605,23 @@ end
 
 -- A killer from before 0.9.8 has no NPC number. Whoever sees it in the game (target, mouseover,
 -- nameplate) learns the number and tells the guild, so its portrait comes without another death.
+-- 0.9.20: a player killer seen again tells its faction the same way.
+function Death.SeePlayer(unit)
+    local name = ns.UnitFullName(unit)
+    local book = ns.Book()
+    if not name or not ns.Data.NeedsFaction(book, name) then return end
+    local f = ns.Data.FACTION_CODE[ns.Call(UnitFactionGroup, unit) or ""]
+    if not f then return end
+    local at = ns.Now()
+    if ns.Data.LearnFaction(book, name, f, at) then
+        ns.Comm.SendFaction(name, f, at)
+        ns.Changed()
+    end
+end
+
 function Death.SeeUnit(unit)
     if not ns.db or not unit or not ns.GuildName() then return end
+    if ns.Call(UnitIsPlayer, unit) == true then return Death.SeePlayer(unit) end
     local name = ns.Call(UnitName, unit)
     if type(name) ~= "string" then return end
     local book = ns.Book()

@@ -922,6 +922,15 @@ function NewUI.KillerIcon(d)
     return "Interface\\Icons\\Spell_Shadow_DeathCoil"
 end
 
+-- The faction logo behind the name of a player killer (0.9.20): the game's own small logos, as in its
+-- friends list. Nothing for an NPC or a player whose faction is not known.
+NewUI.FACTION_LOGO = { A = "Interface\\FriendsFrame\\PlusManz-Alliance", H = "Interface\\FriendsFrame\\PlusManz-Horde" }
+function NewUI.KillerName(d)
+    local logo = d.kc and NewUI.FACTION_LOGO[d.kf or ""]
+    if not logo then return d.name end
+    return d.name .. " |T" .. logo .. ":14:14|t"
+end
+
 -- One page: { items (ranked, 1 to 3 go on the graves), message, left, right }.
 function NewUI.Page(id, book, now)
     local period = ns.Data.PERIOD_LABEL[state.period]
@@ -940,7 +949,7 @@ function NewUI.Page(id, book, now)
                 page.items[n] = ClassItem(d, d.count, ns.UI.Title(n, #list), "players", n)
             else
                 -- R.I.P. only fits the fallen (user, 22-11-2026)
-                page.items[n] = { name = d.name, color = COL.bone, value = d.count, note = "Victims: " .. ns.UI.TopVictims(d.victims),
+                page.items[n] = { name = NewUI.KillerName(d), color = COL.bone, value = d.count, note = "Victims: " .. ns.UI.TopVictims(d.victims, d.victimAt),
                     data = d, kind = "killers", rank = n, mark = "Most Wanted #" .. n,
                     icon = NewUI.KillerIcon(d), npc = d.ni }
             end
@@ -1056,7 +1065,9 @@ function NewUI.Page(id, book, now)
             page.items[n] = item
         end
         page.allRows = true
-        page.note = "Beat someone above you to take their place  ·  1 duel per pair per day counts"
+        -- 0.9.20: the sinking rule replaces "1 duel per pair per day counts" here: the window is 560 wide
+        -- and the old line already nearly filled it (about 85 letters); the day rule stays in force
+        page.note = "Beat someone above you to take their place  ·  7 days without a duel: you sink"
         page.message = #r.order == 0 and "No ranked duels yet.\n\nDuel a guildie to start the Omen ranking." or nil
         page.left = ("%d ranked  ·  %d online"):format(#r.order, online)
         local you = mine and ("#" .. mine .. " · " .. r.info[me].W .. "W " .. r.info[me].L .. "L") or "not ranked yet"

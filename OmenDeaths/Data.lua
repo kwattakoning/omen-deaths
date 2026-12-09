@@ -9,18 +9,20 @@
 --            kt = colour of the killer's level: "skull", "red", "gray" (own deaths only, not sent),
 --            ni = NPC number of the killer, kc = class of a player killer ("PLAYER" = class unknown) (v0.9.8),
 --            kl = level of the killer, -1 = "??" (v0.9.11, nil = unknown),
---            fd = true: the character's very first death (v0.9.11) }
+--            fd = true: the character's very first death (v0.9.11),
+--            kf = faction of a player killer: "A" Alliance, "H" Horde (v0.9.20, nil = unknown) }
 -- A death is known by its owner and its second (t): nobody dies twice in one second.
 local _, ns = ...
 local Data = {}
 ns.Data = Data
 
-local FIELDS = { "c", "l", "it", "id", "d", "z", "k", "s", "b", "r", "g", "ni", "kc", "kl", "fd" }
+local FIELDS = { "c", "l", "it", "id", "d", "z", "k", "s", "b", "r", "g", "ni", "kc", "kl", "fd", "kf" }
 
 -- Killers from before 0.9.8 have no NPC number. book.npcs[name] = { id, at } holds the numbers learned
 -- by seeing that NPC in the game (target, mouseover, nameplate). Only killers still lacking one are
 -- looked for: `wanted` is built once per book and kept up to date, so a nameplate costs one table look-up.
 local wantedBook, wanted, haveKiller
+local NoteFaction -- below, with the factions (0.9.20)
 
 local function Wanted(book)
     if wantedBook == book then return wanted end
@@ -38,6 +40,7 @@ local function Wanted(book)
 end
 
 function Data.NoteKiller(book, r)
+    NoteFaction(book, r)
     if wantedBook ~= book or not r.k then return end
     if r.ni or r.kc then
         haveKiller[r.k] = true
@@ -48,6 +51,85 @@ function Data.NoteKiller(book, r)
 end
 
 function Data.NeedsNpc(book, name) return Wanted(book)[name] == true end
+
+-- The faction of a player killer (0.9.20, asked by the user: an Alliance or Horde logo behind the
+-- name). New deaths keep it (kf). Older ones never did: book.factions[name] = { f, at } holds the
+-- factions learned by seeing that player in the game (target, mouseover, nameplate), as with NPC
+-- numbers above. A killer who is in the guild has the guild's faction: a guild has one faction.
+Data.FACTION_CODE = { Alliance = "A", Horde = "H" }
+local fBook, fWanted, fHave
+
+local function WantedFaction(book)
+    if fBook == book then return fWanted end
+    fBook, fWanted, fHave = book, {}, {}
+    for _, p in pairs(book.players) do
+        for _, r in pairs(p.deaths) do
+            if r.k and r.kc then
+                if r.kf then fHave[r.k] = true else fWanted[r.k] = true end
+            end
+        end
+    end
+    for name in pairs(fHave) do fWanted[name] = nil end
+    for name in pairs(book.factions or {}) do fWanted[name] = nil end
+    for name in pairs(book.players) do fWanted[name] = nil end
+    return fWanted
+end
+
+NoteFaction = function(book, r)
+    if fBook ~= book or not r.k or not r.kc then return end
+    if r.kf then
+        fHave[r.k] = true
+        fWanted[r.k] = nil
+    elseif not fHave[r.k] and not (book.factions and book.factions[r.k]) and not book.players[r.k] then
+        fWanted[r.k] = true
+    end
+end
+
+function Data.NeedsFaction(book, name) return WantedFaction(book)[name] == true end
+
+-- True when this name was not known yet.
+function Data.LearnFaction(book, name, f, at)
+    if type(name) ~= "string" or name == "" or (f ~= "A" and f ~= "H") or type(at) ~= "number" then return false end
+    book.factions = type(book.factions) == "table" and book.factions or {}
+    if book.factions[name] then return false end
+    book.factions[name] = { f = f, at = at }
+    if fBook == book then fWanted[name] = nil end
+    return true
+end
+
+function Data.FactionSummary(book)
+    local count, latest = 0, 0
+    for _, e in pairs(book.factions or {}) do
+        count = count + 1
+        if e.at > latest then latest = e.at end
+    end
+    return count, latest
+end
+
+-- Learned at or after `from`, oldest first (at most `max`): { name, f, at }.
+function Data.FactionsFrom(book, from, max)
+    local list = {}
+    for name, e in pairs(book.factions or {}) do
+        if e.at >= from then list[#list + 1] = { name = name, f = e.f, at = e.at } end
+    end
+    table.sort(list, function(a, b)
+        if a.at ~= b.at then return a.at < b.at end
+        return a.name < b.name
+    end)
+    if max then for i = #list, max + 1, -1 do list[i] = nil end end
+    return list
+end
+
+-- My own faction as "A" or "H", nil when the game does not say.
+function Data.MyFaction() return Data.FACTION_CODE[ns.Call(UnitFactionGroup, "player") or ""] end
+
+-- The faction of a player killer from what is known without its record: learned, or a guildie.
+function Data.KnownFaction(book, name)
+    if type(name) ~= "string" then return end
+    local learned = book.factions and book.factions[name]
+    if learned then return learned.f end
+    if book.players[name] then return Data.MyFaction() end
+end
 
 -- True when this name was not known yet.
 function Data.LearnNpc(book, name, id, at)
@@ -369,7 +451,18 @@ function Data.Cause(r)
     return nil
 end
 
--- Players by deaths: { name, class, count, last = latest record }, most deaths first.
+-- Equal scores (0.9.20, the user): whoever reached the score first stays ahead; someone who only
+-- catches up does not pass. A score of n is reached at the n-th death of the view, the latest one
+-- counted. A count from the game's statistic alone (no death seen by the addon) was reached at the
+-- latest when the statistic was read. The name only decides when even the second is the same.
+local function Earlier(a, b)
+    local x, y = a.reached or math.huge, b.reached or math.huge
+    if x ~= y then return x < y end
+    return a.name < b.name
+end
+Data.Earlier = Earlier
+
+-- Players by deaths: { name, class, count, last = latest record, reached }, most deaths first.
 function Data.Leaderboard(book, period, scope, now)
     local by = {}
     Each(book, period, scope, now, function(name, p, r)
@@ -390,6 +483,7 @@ function Data.Leaderboard(book, period, scope, now)
             if fromStat and fromStat > tracked then
                 local row = by[name] or { name = name, class = p.class, causes = {} }
                 row.tracked, row.count, row.fromStats = tracked, fromStat, true
+                row.statAt = p.stat and p.stat.at
                 by[name] = row
             end
         end
@@ -401,11 +495,12 @@ function Data.Leaderboard(book, period, scope, now)
             if c > n or (c == n and cause < best) then best, n = cause, c end
         end
         row.nemesis, row.nemesisCount = best, n
+        row.reached = row.last and row.last.t or row.statAt
         list[#list + 1] = row
     end
     table.sort(list, function(a, b)
         if a.count ~= b.count then return a.count > b.count end
-        return a.name < b.name
+        return Earlier(a, b)
     end)
     return list
 end
@@ -426,9 +521,13 @@ function Data.Killers(book, period, scope, now)
         end
         row.count = row.count + 1
         row.victims[name] = (row.victims[name] or 0) + 1
+        -- when each victim reached its count, for equal counts in "Victims:" (0.9.20)
+        row.victimAt = row.victimAt or {}
+        if not row.victimAt[name] or r.t > row.victimAt[name] then row.victimAt[name] = r.t end
         if not row.last or r.t > row.last.t then row.last = r end
         -- what the killer is, from any death that knows it (deaths before 0.9.8 do not)
         row.ni, row.kc = row.ni or r.ni, row.kc or r.kc
+        row.kf = row.kf or r.kf -- 0.9.20
     end)
     if UsesStats(period, scope) then
         for _, row in ipairs(Data.Leaderboard(book, period, scope, now)) do
@@ -444,12 +543,14 @@ function Data.Killers(book, period, scope, now)
     for _, row in pairs(by) do
         local learned = book.npcs and book.npcs[row.name]
         if learned and not row.ni and not row.kc then row.ni = learned.id end
+        if row.kc and not row.kf then row.kf = Data.KnownFaction(book, row.name) end
+        row.reached = row.last and row.last.t
         list[#list + 1] = row
     end
     table.sort(list, function(a, b)
         if Tail(a.name) ~= Tail(b.name) then return Tail(a.name) < Tail(b.name) end
         if a.count ~= b.count then return a.count > b.count end
-        return a.name < b.name
+        return Earlier(a, b)
     end)
     return list
 end

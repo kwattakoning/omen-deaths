@@ -18,6 +18,12 @@ Duels.DAY = 86400
 Duels.SAME = 1
 -- The champion has to play a counted duel within 7 days (the user, 26-11-2026: kickboxing, a champion
 -- who will not fight loses the title). 7 = the week of the Awards; not measured.
+-- 0.9.20 (the user: "who does not fight must keep sinking"): this goes for everyone now. The old rule
+-- swapped only #1 and #2, so two players who both stopped duelling swapped the belt every week
+-- (Seboy and Herri from 01-12-2026, played again on the saved duels). Now a player 7 days without a
+-- counted duel sinks below the lowest player who did duel in those 7 days; the order of all others
+-- stays. Inactive players never pass each other, so nothing swaps without a duel. Nobody active
+-- below: nothing moves. Duel again and you are active again, climbing from where you are.
 Duels.DEFEND = 7 * 86400
 -- Checked 15 s after login (duel answers of the login sync wait up to Comm.RELAY_JITTER = 3 s; the
 -- rest is room for sending, not measured) and every hour: an hour late on a 7-day deadline is enough.
@@ -46,6 +52,7 @@ end
 -- the defense deadline is checked last.
 function Duels.Ranking(book, now)
     local order, info, last, h2h, stripped = {}, {}, {}, {}, {}
+    local act, sunk = {}, {} -- the last counted duel of each player; sunk = already dropped for that pause
     local champ = { defenses = 0 }
     local function enter(name)
         if info[name] then return end
@@ -55,13 +62,28 @@ function Duels.Ranking(book, now)
     local function place(name)
         for i, n in ipairs(order) do if n == name then return i end end
     end
-    -- no counted duel within Duels.DEFEND: the champion drops one place, #2 takes the belt
+    -- everyone whose pause reached Duels.DEFEND by t sinks, the earliest first (equal: higher first)
     local function expire(t)
-        while champ.name and #order >= 2 and t - champ.active > Duels.DEFEND do
-            local at = champ.active + Duels.DEFEND
-            order[1], order[2] = order[2], order[1]
-            stripped[#stripped + 1] = { old = champ.name, new = order[1], at = at }
-            champ = { name = order[1], defenses = 0, since = at, active = at }
+        while true do
+            local who, due
+            for _, n in ipairs(order) do
+                local d = not sunk[n] and act[n] and act[n] + Duels.DEFEND
+                if d and d <= t and (not due or d < due) then who, due = n, d end
+            end
+            if not who then return end
+            sunk[who] = true
+            local i, lowest = place(who), nil
+            for j = #order, i + 1, -1 do
+                if due - act[order[j]] < Duels.DEFEND then lowest = j break end
+            end
+            if lowest then
+                table.remove(order, i)
+                table.insert(order, lowest, who)
+                if champ.name and order[1] ~= champ.name then
+                    stripped[#stripped + 1] = { old = champ.name, new = order[1], at = due }
+                    champ = { name = order[1], defenses = 0, since = due, active = due }
+                end
+            end
         end
     end
     for _, d in ipairs(Duels.List(book or {})) do
@@ -75,6 +97,7 @@ function Duels.Ranking(book, now)
             w.W, l.L = w.W + 1, l.L + 1
             w.lv, l.lv = d.wl or w.lv, d.ll or l.lv
             w.t, l.t = d.t, d.t
+            act[d.w], act[d.l], sunk[d.w], sunk[d.l] = d.t, d.t, nil, nil
             h2h[pair] = h2h[pair] or {}
             h2h[pair][d.w] = (h2h[pair][d.w] or 0) + 1
             local iw, il = place(d.w), place(d.l)
@@ -89,7 +112,9 @@ function Duels.Ranking(book, now)
         end
     end
     expire(now or ns.Now())
-    return { order = order, info = info, champion = champ, h2h = h2h, stripped = stripped }
+    -- the champion's deadline counts from their own last counted duel (0.9.20)
+    if champ.name and act[champ.name] then champ.active = act[champ.name] end
+    return { order = order, info = info, champion = champ, h2h = h2h, stripped = stripped, active = act }
 end
 
 -- A belt lost by not defending, told once per client: a line in my own chat, a popup, and guild chat
@@ -98,11 +123,16 @@ function Duels.Check()
     if not ns.db or not ns.GuildName() then return end
     local book = ns.Book()
     local now = ns.Now()
+    ns.db.sinkSince = ns.db.sinkSince or now -- the first check under the sinking rule (0.9.20, below)
     local r = Duels.Ranking(book, now)
     local s = r.stripped[#r.stripped]
     if not s or s.at <= (book.duelStripSeen or 0) then return end
     book.duelStripSeen = s.at
     if now - s.at > Duels.DEFEND then return end -- old news (a first look at an old history)
+    -- 0.9.20: the new rule rewrites the past belt changes. Played on the saved duels of 09-12-2026 it
+    -- gave a change on 07-12 to Seboy while Boosta has held the belt by a duel since 08-12. So only a
+    -- change after this client first ran the new rule, and only to whoever holds the belt now.
+    if s.at < ns.db.sinkSince or s.new ~= r.champion.name then return end
     local text = s.old .. " did not defend the Omen belt for " .. math.floor(Duels.DEFEND / 86400) .. " days. " .. s.new .. " is the new Omen champion!"
     if ns.db.settings.chat then ns.Print(text) end
     if ns.Toast.Champion then ns.Toast.Champion(s.new, s.old, true) end

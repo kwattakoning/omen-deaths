@@ -19,6 +19,9 @@
 --   J|from|count|latest                                                  "I am complete up to from, and hold this many"
 --   Y|name|level|t|flag|class                                            my level while I never died (0.9.11, Stats.lua)
 --   B|at                                                                 "I posted the belt that went undefended at " (0.9.14, Duels.lua)
+--   E|A or H|at|name                                                     the faction of a player killer, learned by seeing it (0.9.20)
+--   O|A or H|at|name                                                     the same, as an answer to I
+--   I|from|count|latest                                                  as J, for the factions
 --
 -- Whoever holds more of a player's deaths than the asker sends them. Everyone hears every
 -- message on the guild channel, so a record somebody else already sent is not sent again.
@@ -48,6 +51,9 @@ Comm.DUEL_SYNC_MAX = math.floor(Comm.BURST / (Comm.DUEL_MSG_MAX + Comm.OVERHEAD)
 -- The same for NPC numbers: "K" + number 7 + time 10 + name TEXT_LEN 57 + 3 separators = 78 bytes.
 Comm.NPC_MSG_MAX = 78
 Comm.NPC_SYNC_MAX = math.floor(Comm.BURST / (Comm.NPC_MSG_MAX + Comm.OVERHEAD))
+-- Factions (0.9.20): "E" + A/H 1 + time 10 + name TEXT_LEN 57 + 3 separators = 72 bytes.
+Comm.FACTION_MSG_MAX = 72
+Comm.FACTION_SYNC_MAX = math.floor(Comm.BURST / (Comm.FACTION_MSG_MAX + Comm.OVERHEAD))
 
 Comm.peers = {}  -- name -> { version, seen = GetTime() }
 local heard = {} -- "owner/t" -> GetTime() a record was last heard on the channel
@@ -102,9 +108,10 @@ function Comm.EncodeRecord(kind, owner, r, wait)
     -- field 17 (0.9.11): the killer's level, -1 = "??". Field 18 (0.9.11): "f" = the very first death.
     -- No room: the last field goes first (first-death flag, level, portrait), the wait flag stays
     -- longest; without even that the receiver simply shows its popup at once, as before.
+    -- Field 19 (0.9.20): the faction of a player killer, A or H; the first to go when there is no room.
     local who = r.ni and tostring(r.ni) or (type(r.kc) == "string" and Clean(r.kc, 11)) or nil
     local kl = type(r.kl) == "number" and r.kl >= -1 and r.kl < 1000 and tostring(math.floor(r.kl)) or nil
-    local tail = { wait and "w" or "", who or "", kl or "", r.fd and "f" or "" }
+    local tail = { wait and "w" or "", who or "", kl or "", r.fd and "f" or "", (r.kf == "A" or r.kf == "H") and r.kf or "" }
     local upto = 0
     for i = 1, #tail do if tail[i] ~= "" then upto = i end end
     while upto > 0 do
@@ -148,18 +155,21 @@ local function Text(s) if s ~= nil and s ~= "" then return s end end
 -- separator; older versions read 9 fields and leave it. The error text gets that much less.
 Comm.HEALTH_POST_LEN = 12
 Comm.HEALTH_LOG_LEN = 40
-Comm.HEALTH_TEXT_LEN = Comm.MAX_LEN - 74 - 1 - Comm.HEALTH_LOG_LEN
+-- 0.9.20: field 11 = why this client is in click mode (Toast.ClickWhyText, "alive/party/12.5/m" = 18),
+-- HEALTH_CW_LEN bytes plus a separator; older versions read 10 fields and leave it.
+Comm.HEALTH_CW_LEN = 20
+Comm.HEALTH_TEXT_LEN = Comm.MAX_LEN - 74 - 1 - Comm.HEALTH_LOG_LEN - 1 - Comm.HEALTH_CW_LEN
 function Comm.EncodeHealth(owner, h)
     return table.concat({ "H", Clean(owner, Comm.NAME_LEN), Clean(h.v, 10), tostring(h.n or 0), tostring(h.miss or 0),
         Clean(h.step, 8), tostring(h.err or 0), Clean(h.text, Comm.HEALTH_TEXT_LEN), Clean(h.post, Comm.HEALTH_POST_LEN),
-        Clean(h.log, Comm.HEALTH_LOG_LEN) }, "|")
+        Clean(h.log, Comm.HEALTH_LOG_LEN), Clean(h.cw, Comm.HEALTH_CW_LEN) }, "|")
 end
 
 function Comm.DecodeHealth(msg)
     local p = Split(msg)
     if p[1] ~= "H" or #p < 8 or not Text(p[2]) then return nil end
     return p[2], { v = Text(p[3]), n = tonumber(p[4]) or 0, miss = tonumber(p[5]) or 0, step = Text(p[6]),
-        err = tonumber(p[7]) or 0, text = Text(p[8]), post = Text(p[9]), log = Text(p[10]) }
+        err = tonumber(p[7]) or 0, text = Text(p[8]), post = Text(p[9]), log = Text(p[10]), cw = Text(p[11]) }
 end
 
 function Comm.DecodeRecord(msg)
@@ -174,6 +184,7 @@ function Comm.DecodeRecord(msg)
         ni = tonumber(p[16]), kc = not tonumber(p[16]) and p[16] and p[16]:match("^%u+$") or nil,
         kl = p[17] and p[17]:match("^%-?%d+$") and tonumber(p[17]) or nil,
         fd = p[18] == "f" or nil,
+        kf = (p[19] == "A" or p[19] == "H") and p[19] or nil,
     }, p[15] == "w"
 end
 
@@ -185,6 +196,16 @@ function Comm.DecodeNpc(msg)
     local id, at, name = msg:match("^[KX]|(%d+)|(%d+)|(.+)$")
     if not id then return nil end
     return { id = tonumber(id), at = tonumber(at), name = name }
+end
+
+function Comm.EncodeFaction(e, answer)
+    return table.concat({ answer and "O" or "E", e.f, tostring(e.at), Clean(e.name, Comm.TEXT_LEN) }, "|")
+end
+
+function Comm.DecodeFaction(msg)
+    local f, at, name = msg:match("^[EO]|([AH])|(%d+)|(.+)$")
+    if not f then return nil end
+    return { f = f, at = tonumber(at), name = name }
 end
 
 function Comm.EncodeDuel(d, answer)
@@ -321,6 +342,11 @@ local function Build(item)
         if item.relay and h and h >= item.queued then return nil end -- someone else sent it
         return Comm.EncodeNpc(item.npc, item.relay)
     end
+    if item.faction then
+        local h = heard["E/" .. item.faction.name]
+        if item.relay and h and h >= item.queued then return nil end -- someone else sent it
+        return Comm.EncodeFaction(item.faction, item.relay)
+    end
     if item.duel then
         local h = heard["D/" .. ns.Data.DuelKey(item.duel)]
         if item.relay and h and h >= item.queued then return nil end -- someone else sent it
@@ -394,6 +420,7 @@ local function Drain(list, now)
             if item.record then heard[item.record.owner .. "/" .. item.record.t] = now end
             if item.duel then heard["D/" .. ns.Data.DuelKey(item.duel)] = now end
             if item.npc then heard["K/" .. item.npc.name] = now end
+            if item.faction then heard["E/" .. item.faction.name] = now end
             local sp = item.stat and ns.Book().players[item.stat.owner]
             if sp and sp.stat then heard["S/" .. item.stat.owner .. "/" .. sp.stat.at] = now end
         end
@@ -461,6 +488,18 @@ function Comm.AnswerNpcs(from, count, latest)
     if mine <= count and newest <= latest then return end
     for _, e in ipairs(ns.Data.NpcsFrom(book, from, Comm.NPC_SYNC_MAX)) do
         Push({ npc = e, relay = true, notBefore = GetTime() + math.random() * Comm.RELAY_JITTER })
+    end
+end
+
+function Comm.SendFaction(name, f, at) Push({ faction = { name = name, f = f, at = at } }) end
+
+-- As AnswerNpcs, for the factions of player killers (0.9.20).
+function Comm.AnswerFactions(from, count, latest)
+    local book = ns.Book()
+    local mine, newest = ns.Data.FactionSummary(book)
+    if mine <= count and newest <= latest then return end
+    for _, e in ipairs(ns.Data.FactionsFrom(book, from, Comm.FACTION_SYNC_MAX)) do
+        Push({ faction = e, relay = true, notBefore = GetTime() + math.random() * Comm.RELAY_JITTER })
     end
 end
 
@@ -652,6 +691,21 @@ function Comm.OnMessage(prefix, msg, channel, sender)
             local book = ns.Book()
             if kind == "X" and e.at > (book.npcFrom or 0) then book.npcFrom = e.at end
             if ns.Data.LearnNpc(book, e.name, e.id, e.at) then ns.Changed() end
+        end
+    elseif kind == "E" or kind == "O" then
+        local e = Comm.DecodeFaction(msg)
+        if e then
+            heard["E/" .. e.name] = GetTime()
+            Seen(sender)
+            local book = ns.Book()
+            if kind == "O" and e.at > (book.factionFrom or 0) then book.factionFrom = e.at end
+            if ns.Data.LearnFaction(book, e.name, e.f, e.at) then ns.Changed() end
+        end
+    elseif kind == "I" then
+        local from, count, latest = msg:match("^I|(%d+)|(%d+)|(%d+)$")
+        if from then
+            Seen(sender)
+            Comm.AnswerFactions(tonumber(from), tonumber(count), tonumber(latest))
         end
     elseif kind == "J" then
         local from, count, latest = msg:match("^J|(%d+)|(%d+)|(%d+)$")
@@ -877,6 +931,8 @@ local function TrySync()
     Push({ msg = "Q|" .. (ns.Book().duelFrom or 0) })
     local npcCount, npcLatest = ns.Data.NpcSummary(ns.Book())
     Push({ msg = "J|" .. (ns.Book().npcFrom or 0) .. "|" .. npcCount .. "|" .. npcLatest })
+    local fCount, fLatest = ns.Data.FactionSummary(ns.Book())
+    Push({ msg = "I|" .. (ns.Book().factionFrom or 0) .. "|" .. fCount .. "|" .. fLatest })
     Comm.SendHealth()
     if ns.Repair then ns.Repair.SendMine() end
     if ns.Probe then ns.Probe.SendMine() end
