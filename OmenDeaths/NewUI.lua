@@ -766,10 +766,7 @@ local function Build()
     board:SetPoint("TOPLEFT", frame, "TOPLEFT", 4, -94)
     board:SetSize(NewUI.W - 10, 490)
     board:EnableMouseWheel(true)
-    board:SetScript("OnMouseWheel", function(_, delta)
-        NewUI.offset = math.max(0, (NewUI.offset or 0) - delta)
-        NewUI.Refresh()
-    end)
+    board:SetScript("OnMouseWheel", function(_, delta) NewUI.Scroll(delta) end)
     frame.board = board
     local podium = CreateFrame("Frame", nil, board)
     podium:SetPoint("TOPLEFT", board, "TOPLEFT", 0, 0)
@@ -1210,6 +1207,25 @@ local function Show(w, on)
     if on then w:Show() else w:Hide() end
 end
 
+-- The rows under the stones, from the page already worked out.
+-- Duels (0.9.12, the user's choice): the list starts at #1, the top 3 stand on the stones too
+local function FillList(page)
+    local skip = page.allRows and 0 or 3
+    local maxOffset = math.max(0, #page.items - skip - NewUI.ROWS)
+    NewUI.offset = math.min(NewUI.offset or 0, maxOffset)
+    for i, r in ipairs(frame.rows) do FillRow(r, page.items[skip + i + NewUI.offset]) end
+end
+
+-- 0.9.21: a turn of the mouse wheel only moves the rows. Before, each notch worked out the whole
+-- board again (all deaths, 3-4 times over, plus the portraits on the stones): the game stuttered.
+-- A new death, another tab, period or place still goes through Refresh.
+function NewUI.Scroll(delta)
+    local page = frame and frame:IsShown() and frame.page
+    if not page or page.noBoard or page.message ~= nil then return end
+    NewUI.offset = math.max(0, (NewUI.offset or 0) - delta)
+    FillList(page)
+end
+
 local function FillAwards(data)
     local a = frame.awards
     a.range:SetText(data.range)
@@ -1300,11 +1316,7 @@ function NewUI.Refresh()
 
     if not page.noBoard then
         for i, t in ipairs(frame.tombs) do FillTomb(t, page.items[i] or nil, i) end
-        -- Duels (0.9.12, the user's choice): the list starts at #1, the top 3 stand on the stones too
-        local skip = page.allRows and 0 or 3
-        local maxOffset = math.max(0, #page.items - skip - NewUI.ROWS)
-        NewUI.offset = math.min(NewUI.offset or 0, maxOffset)
-        for i, r in ipairs(frame.rows) do FillRow(r, page.items[skip + i + NewUI.offset]) end
+        FillList(page)
     end
     if page.settings then
         for _, b in ipairs(frame.settingRows) do

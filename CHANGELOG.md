@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.21
+- Smooth scrolling: the game no longer stutters while you scroll through a board. Each turn of the mouse wheel used to count every death in the guild again; now it only moves the list
+
 ## 0.9.20
 - Killers: a player who killed a guildie gets an Alliance or Horde logo behind their name. New deaths remember it; for older deaths the addon learns it when anyone in the guild sees that player again (target, mouseover or nameplate), and a guildie who killed you has the guild's faction
 - Feast of Winter Veil: during the feast every death line in guild chat is a Winter Veil one (156 new lines, also for first deaths, streaks, milestones, rank-ups and the rest). The addon reads the dates from the game's calendar, and falls back to 15 December to 2 January. Beware the Abominable Greench
